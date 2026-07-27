@@ -6,9 +6,15 @@
 
 直接用浏览器打开 `dist/index.html`，不需要服务器、不需要联网。
 
-线上地址：<http://example.com/sg-furniture/>（无鉴权，公网可访问）
-
 ## 部署
+
+先配一次：
+
+```bash
+cp .env.deploy.example .env.deploy   # 填上自己的服务器信息
+```
+
+`.env.deploy` 在 `.gitignore` 里，不会被提交。也可以不用这个文件，直接设成环境变量。
 
 ```bash
 ./deploy.sh              # 跑测试 + 构建 + 部署 + 校验
@@ -16,22 +22,19 @@
 ./deploy.sh --check      # 只看线上现状，不做改动
 ```
 
-服务器上 nginx 跑在 Docker 容器 `market-web-1` 里（market 项目），前面是个 React SPA，
-配的是 `try_files $uri $uri/ /index.html`——所以未部署时访问 `/sg-furniture` 会返回那个
-SPA 的 200，不是 404，别被骗了。
-
-静态页按服务器上既有的 `/wolf` 套路挂载，`docker-compose.yml` 的 web 服务里有一行：
+预期的服务器形态是 nginx 跑在 Docker 容器里，站点根目录下按子目录挂载独立静态页：
+宿主机的 `$DEPLOY_REMOTE_DIR` 挂到容器的 `$DEPLOY_CONTAINER_DIR`，compose 里对应一行
 
 ```yaml
-- ./static/sg-furniture:/usr/share/nginx/html/sg-furniture:ro
+- <宿主机目录>:/usr/share/nginx/html/sg-furniture:ro
 ```
 
-部署脚本**不重启也不重建容器**，同机器上的 market 站点不会中断：先把文件传到宿主机的
-挂载源（容器重建后仍在），再 `docker cp` 进运行中的容器（立即生效）。收尾会校验线上
-内容与本地产物字节级一致，并确认同机器的 `/` 和 `/wolf/` 没被影响。
+脚本**不重启也不重建容器**，所以同一个 nginx 上的其他站点不会中断：先把文件传到宿主机
+的挂载源（容器重建后仍在），再 `docker cp` 进运行中的容器（立即生效）。收尾会校验线上
+内容与本地产物字节级一致，并挨个请求 `DEPLOY_SIBLING_PATHS` 里的路径确认没被殃及。
 
-主机、路径等都能用环境变量覆盖：`DEPLOY_HOST` / `DEPLOY_REMOTE_DIR` /
-`DEPLOY_CONTAINER` / `DEPLOY_URL` / `DEPLOY_COMPOSE`。
+**一个坑**：如果 nginx 配了 SPA 回退（`try_files $uri $uri/ /index.html`），部署之前访问
+`/sg-furniture` 会返回那个 SPA 的 200 而不是 404，别把它当成已经部署好了。
 
 ## 开发
 
