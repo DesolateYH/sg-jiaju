@@ -31,7 +31,36 @@ const html = `<!doctype html>
 <style>${css}</style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app">
+  <section id="left">
+    <header>
+      <h2>我的家具</h2>
+      <input id="search" type="search" placeholder="搜索家具名" autocomplete="off">
+      <button type="button" id="clear-owned">清空</button>
+    </header>
+    <div id="furniture"></div>
+  </section>
+  <section id="right">
+    <header><h2>要种什么</h2></header>
+    <div id="seeds"></div>
+    <div id="controls">
+      <label><input type="radio" name="mode" value="minBuy"> 补件最少</label>
+      <label><input type="radio" name="mode" value="minBuyThenTotal"> 补件最少，其次总件数最少</label>
+      <label><input type="radio" name="mode" value="minLevel"> 补的家具总等级最低</label>
+      <label class="alt">备选方案 <input type="number" id="alt-count" min="1" max="5" step="1"> 套</label>
+      <details id="advanced">
+        <summary>高级设置：等级阈值</summary>
+        <p class="note">默认 10/50/100/200，来自实测反推。严格可行区间分别是 1~10、46~50、91~100、171~200。</p>
+        <label>2 级 <input type="number" class="th" data-level="2" step="1"></label>
+        <label>3 级 <input type="number" class="th" data-level="3" step="1"></label>
+        <label>4 级 <input type="number" class="th" data-level="4" step="1"></label>
+        <label>5 级 <input type="number" class="th" data-level="5" step="1"></label>
+        <button type="button" id="reset-thresholds">恢复默认</button>
+      </details>
+    </div>
+    <div id="result"></div>
+  </section>
+</div>
 <script>${appSrc}</script>
 </body>
 </html>
