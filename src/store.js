@@ -1,5 +1,5 @@
 import { DEFAULT_THRESHOLDS } from './levels.js'
-import { MODES } from './solver.js'
+import { MODES, MAX_ALT_COUNT } from './solver.js'
 
 export const STORAGE_KEY = 'sg-jiaju-state-v1'
 
@@ -56,7 +56,10 @@ export function loadState(storage) {
       ? parsed.selectedSeeds.filter((s) => typeof s === 'string')
       : [],
     mode: Object.values(MODES).includes(parsed.mode) ? parsed.mode : DEFAULT_STATE.mode,
-    altCount: Number.isInteger(altCount) && altCount >= 1 && altCount <= 5 ? altCount : 5,
+    altCount:
+      Number.isInteger(altCount) && altCount >= 1 && altCount <= MAX_ALT_COUNT
+        ? altCount
+        : DEFAULT_STATE.altCount,
     thresholds: cleanThresholds(parsed.thresholds),
   }
 }

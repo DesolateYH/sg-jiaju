@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solve, solveOnce, combineNeeds, MODES, MAX_PLACED } from '../src/solver.js'
+import { solve, solveOnce, combineNeeds, MODES, MAX_PLACED, MAX_ALT_COUNT } from '../src/solver.js'
 import { ATTRS } from '../src/levels.js'
 
 const seed = (n) => {
@@ -230,4 +230,45 @@ test('凑不出来时只返回一套方案', () => {
   })
   assert.equal(plans.length, 1)
   assert.equal(plans[0].feasible, false)
+})
+
+test(`最多能算 ${MAX_ALT_COUNT} 套备选`, () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: MAX_ALT_COUNT })
+  assert.equal(plans.length, MAX_ALT_COUNT)
+  const keys = plans.map(planKey)
+  assert.equal(new Set(keys).size, keys.length, '20 套之间不能有重复')
+  for (const p of plans) assert.equal(p.feasible, true)
+})
+
+test('altCount 超过上限时被截断，不会无限算下去', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: 999 })
+  assert.ok(plans.length <= MAX_ALT_COUNT)
+})
+
+test('面包树要 9 件时也能出满 20 套且套套达标', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]), altCount: MAX_ALT_COUNT })
+  assert.equal(plans.length, MAX_ALT_COUNT)
+  for (const p of plans) {
+    assert.equal(p.feasible, true)
+    assert.ok(p.totalCount <= MAX_PLACED)
+  }
+})
+
+test('备选方案用完时不会吐出假的「凑不出来」', () => {
+  // 把所有家具都排除掉，严格模型必然无解
+  const banAll = FURNITURE.map((f) => ({ names: [f.name] }))
+  const need = combineNeeds([seed('柳树苗')])
+  const withFallback = solveOnce({ furniture: FURNITURE, need, excluded: banAll })
+  assert.ok(withFallback && withFallback.feasible === false, '第一次求解仍应降级出缺口报告')
+  const asAlternative = solveOnce({ furniture: FURNITURE, need, excluded: banAll, relaxFallback: false })
+  assert.equal(asAlternative, null, '求备选时无解应该直接停，而不是降级')
+})
+
+test('备选列表里不会混进未达标的方案', () => {
+  for (const name of ['柳树苗', '棉花糖幼苗', '高级灵蕴树苗']) {
+    const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed(name)]), altCount: MAX_ALT_COUNT })
+    for (const [i, p] of plans.entries()) {
+      assert.equal(p.feasible, true, `${name} 的第 ${i + 1} 套是假方案`)
+    }
+  }
 })

@@ -1,7 +1,7 @@
 import { FURNITURE, SEEDS } from './data.js'
 import { DEFAULT_THRESHOLDS } from './levels.js'
 import { loadState, saveState } from './store.js'
-import { combineNeeds } from './solver.js'
+import { combineNeeds, MAX_ALT_COUNT } from './solver.js'
 import { renderFurnitureList, renderSeedChips, renderResult } from './render.js'
 
 const WORKER_SRC = __WORKER_SRC__
@@ -169,7 +169,7 @@ els.controls.addEventListener('change', (e) => {
     state.mode = e.target.value
   } else if (e.target === els.altCount) {
     const n = Math.floor(Number(els.altCount.value))
-    state.altCount = Number.isFinite(n) ? Math.min(Math.max(n, 1), 5) : 5
+    state.altCount = Number.isFinite(n) ? Math.min(Math.max(n, 1), MAX_ALT_COUNT) : 5
     els.altCount.value = state.altCount
   } else if (e.target.classList.contains('th')) {
     const next = { ...state.thresholds, [e.target.dataset.level]: Math.floor(Number(e.target.value)) }

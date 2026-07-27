@@ -10,6 +10,9 @@ export const MODES = {
 // 摆放总件数上限（已有的 + 补的一起算）
 export const MAX_PLACED = 15
 
+// 备选方案最多算几套
+export const MAX_ALT_COUNT = 20
+
 // 「补件最少」优先于「总件数最少」。系数只需严格大于总件数上限即可。
 const BIG = 1000
 // 无解降级时，缺口的权重必须压过件数：单件成本最大 1，最多 MAX_PLACED 件
@@ -123,6 +126,7 @@ export function solveOnce(opts) {
     thresholds = DEFAULT_THRESHOLDS,
     excluded = [],
     maxPlaced = MAX_PLACED,
+    relaxFallback = true,
   } = opts
   const ownedSet = new Set(owned)
   const ctx = { furniture, ownedSet, need, thresholds }
@@ -134,6 +138,10 @@ export function solveOnce(opts) {
   const strict = solverLib.Solve(buildModel({ ...args, relax: false }))
   if (strict && strict.feasible) return readPlan(strict, ctx)
 
+  // 求备选方案时无解只意味着「没有更多不同的方案了」，不是「需求凑不出来」，
+  // 这时候不能降级，否则会吐出一份假的缺口报告
+  if (!relaxFallback) return null
+
   // 凑不出来：退而求其次，在件数上限内让总缺口最小，好让页面指出差多少
   const relaxed = solverLib.Solve(buildModel({ ...args, relax: true }))
   if (!relaxed || !relaxed.feasible) return null
@@ -141,11 +149,12 @@ export function solveOnce(opts) {
 }
 
 export function solve(opts) {
-  const altCount = opts.altCount ?? 5
+  const altCount = Math.min(opts.altCount ?? 5, MAX_ALT_COUNT)
   const plans = []
   const excluded = []
   for (let i = 0; i < altCount; i++) {
-    const plan = solveOnce({ ...opts, excluded })
+    // 只有第一次求解可以降级成「最接近的方案」，后续无解只代表备选用完了
+    const plan = solveOnce({ ...opts, excluded, relaxFallback: excluded.length === 0 })
     if (!plan) break
     plans.push(plan)
     // 凑不出来时不再给备选：后续解只会更差

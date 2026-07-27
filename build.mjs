@@ -47,7 +47,7 @@ const html = `<!doctype html>
       <label><input type="radio" name="mode" value="minBuy"> 补件最少</label>
       <label><input type="radio" name="mode" value="minBuyThenTotal"> 补件最少，其次总件数最少</label>
       <label><input type="radio" name="mode" value="minLevel"> 补的家具总等级最低</label>
-      <label class="alt">备选方案 <input type="number" id="alt-count" min="1" max="5" step="1"> 套</label>
+      <label class="alt">备选方案 <input type="number" id="alt-count" min="1" max="20" step="1"> 套</label>
       <details id="advanced">
         <summary>高级设置：等级阈值</summary>
         <p class="note">默认 10/50/100/200，来自实测反推。严格可行区间分别是 1~10、46~50、91~100、171~200。</p>

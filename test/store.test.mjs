@@ -78,6 +78,17 @@ test('阈值不递增时回落到默认阈值', () => {
   assert.deepEqual(loadState(stored({ thresholds: { 2: 100, 3: 50, 4: 10, 5: 200 } })).thresholds, DEFAULT_STATE.thresholds)
 })
 
+test('altCount 接受到 20', () => {
+  assert.equal(loadState(stored({ altCount: 20 })).altCount, 20)
+  assert.equal(loadState(stored({ altCount: 12 })).altCount, 12)
+})
+
+test('altCount 越界或非整数时回落到默认值', () => {
+  for (const v of [0, -1, 21, 999, 2.5, 'x', null]) {
+    assert.equal(loadState(stored({ altCount: v })).altCount, DEFAULT_STATE.altCount, `altCount=${v}`)
+  }
+})
+
 test('storage 抛异常时 saveState 不炸', () => {
   const boom = {
     getItem: () => null,
