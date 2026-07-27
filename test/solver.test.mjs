@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solveOnce, combineNeeds, MODES } from '../src/solver.js'
+import { solve, solveOnce, combineNeeds, MODES } from '../src/solver.js'
 
 const seed = (n) => {
   const s = SEEDS.find((x) => x.name === n)
@@ -150,4 +150,39 @@ test('minLevel 补的家具总等级不高于 minBuy', () => {
     return plan.buy.reduce((a, b) => a + byName.get(b.name).level * b.count, 0)
   }
   assert.ok(totalLevel(MODES.MIN_LEVEL) <= totalLevel(MODES.MIN_BUY))
+})
+
+const planKey = (p) => p.buy.map((b) => `${b.name}×${b.count}`).sort().join('|')
+
+test('备选方案互不相同', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: 5 })
+  assert.ok(plans.length >= 2, '至少应该出 2 套')
+  const keys = plans.map(planKey)
+  assert.equal(new Set(keys).size, keys.length)
+})
+
+test('备选方案的补件数单调不减', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: 5 })
+  for (let i = 1; i < plans.length; i++) {
+    assert.ok(plans[i].buyCount >= plans[i - 1].buyCount)
+  }
+})
+
+test('每套备选方案都真的达标', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('高级灵蕴树苗')]), altCount: 4 })
+  for (const plan of plans) {
+    for (const [attr, info] of Object.entries(plan.levels)) {
+      assert.ok(info.level >= info.need, `${attr} 未达标`)
+    }
+  }
+})
+
+test('altCount 限制方案数量', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: 2 })
+  assert.ok(plans.length <= 2)
+})
+
+test('补 0 件时只返回一套方案', () => {
+  const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('三叶草苗')]), altCount: 5 })
+  assert.equal(plans.length, 1)
 })

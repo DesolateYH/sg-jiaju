@@ -127,3 +127,18 @@ export function solveOnce(opts) {
   if (!raw || !raw.feasible) return null
   return readPlan(raw, { furniture, owned, need, thresholds })
 }
+
+export function solve(opts) {
+  const altCount = opts.altCount ?? 5
+  const plans = []
+  const excluded = []
+  for (let i = 0; i < altCount; i++) {
+    const plan = solveOnce({ ...opts, excluded })
+    if (!plan) break
+    plans.push(plan)
+    // 补 0 件时没有可排除的东西，再解也是同一套
+    if (plan.buy.length === 0) break
+    excluded.push({ names: plan.buy.map((b) => b.name), total: plan.buyCount })
+  }
+  return plans
+}
