@@ -62,3 +62,51 @@ test('结果里包含风水合计', () => {
   const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('柳树苗')]) })
   assert.equal(typeof plan.totals['风水'], 'number')
 })
+
+test('已有 惊鹿×2+枯山水+苔藓石 种面包树，补 5 件', () => {
+  assert.equal(buyCount(['面包树幼苗'], { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }), 5)
+})
+
+test('已有一件惊鹿就够种柳树苗，补 0 件', () => {
+  assert.equal(buyCount(['柳树苗'], { 惊鹿: 1 }), 0)
+})
+
+test('已有家具越多，补件数不增加', () => {
+  const none = buyCount(['面包树幼苗'])
+  const some = buyCount(['面包树幼苗'], { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 })
+  assert.ok(some <= none)
+})
+
+test('用不上的已有家具进 skip', () => {
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    owned: { 惊鹿: 1, 木马装饰: 3 },
+    need: combineNeeds([seed('柳树苗')]),
+  })
+  const total = (list, name) => list.find((x) => x.name === name)?.count || 0
+  assert.equal(total(plan.place, '惊鹿') + total(plan.skip, '惊鹿'), 1)
+  assert.equal(total(plan.place, '木马装饰') + total(plan.skip, '木马装饰'), 3)
+})
+
+test('place 数量不超过拥有量', () => {
+  const owned = { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    owned,
+    need: combineNeeds([seed('面包树幼苗')]),
+  })
+  for (const p of plan.place) assert.ok(p.count <= (owned[p.name] || 0), `${p.name} 摆超了`)
+})
+
+test('totals 同时算上买的和摆出来的已有家具', () => {
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 },
+    need: combineNeeds([seed('面包树幼苗')]),
+  })
+  const byName = new Map(FURNITURE.map((f) => [f.name, f]))
+  let 简约 = 0
+  for (const { name, count } of [...plan.buy, ...plan.place]) 简约 += byName.get(name)['简约'] * count
+  assert.equal(plan.totals['简约'], 简约)
+  assert.ok(plan.totals['简约'] >= 100)
+})
