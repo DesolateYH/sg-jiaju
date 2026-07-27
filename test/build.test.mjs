@@ -2,8 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { FURNITURE } from '../src/data.js'
+import { FURNITURE, SEEDS } from '../src/data.js'
 import { STORAGE_KEY } from '../src/store.js'
+
+const SEED_NAMES = SEEDS.map((s) => s.name)
 
 const html = fs.readFileSync('dist/index.html', 'utf8')
 
@@ -135,4 +137,46 @@ test('worker 出错时回 ok:false', () => {
   const out = w.messages[0]
   assert.equal(out.ok, false)
   assert.equal(typeof out.error, 'string')
+})
+
+// 端到端场景：从存档状态启动 app，把它真实发出的那条消息喂给打包后的 worker，
+// 断言补件数。这些数字来自 spec 的锚点，其中面包树 8 件、补 5 件两处经独立穷举复核。
+const SCENARIOS = [
+  { seeds: ['面包树幼苗'], owned: {}, expect: 8 },
+  { seeds: ['太极草幼苗'], owned: {}, expect: 6 },
+  { seeds: ['棉花糖幼苗'], owned: {}, expect: 2 },
+  { seeds: ['柳树苗'], owned: {}, expect: 1 },
+  { seeds: ['面包树幼苗'], owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }, expect: 5 },
+  { seeds: ['雏菊苗', '薰衣草苗'], owned: {}, expect: 3 },
+]
+for (const { seeds, owned, expect } of SCENARIOS) {
+  const label = Object.keys(owned).length ? `${seeds.join('+')}（带已有家具）` : seeds.join('+')
+  test(`端到端 ${label} → 补 ${expect} 件`, () => {
+    const app = bootApp({ owned, selectedSeeds: seeds, mode: 'minBuy', altCount: 1 })
+    const w = runWorker(app.workerSrc)
+    w.post(app.posted)
+    const out = w.messages[0]
+    assert.equal(out.ok, true)
+    assert.equal(out.plans[0].buyCount, expect)
+  })
+}
+
+test('端到端 勾全部 20 个种子仍能算出结果', () => {
+  const app = bootApp({
+    owned: {},
+    selectedSeeds: SEED_NAMES,
+    mode: 'minBuy',
+    altCount: 1,
+  })
+  const w = runWorker(app.workerSrc)
+  const started = process.hrtime.bigint()
+  w.post(app.posted)
+  const ms = Number(process.hrtime.bigint() - started) / 1e6
+  const out = w.messages[0]
+  assert.equal(out.ok, true)
+  assert.ok(out.plans[0].buyCount > 0)
+  for (const [attr, info] of Object.entries(out.plans[0].levels)) {
+    assert.ok(info.level >= info.need, `${attr} 未达标`)
+  }
+  assert.ok(ms < 20000, `耗时 ${ms.toFixed(0)}ms，超过了页面 20 秒的超时上限`)
 })
