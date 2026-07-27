@@ -7,17 +7,32 @@ export const MODES = {
   MIN_LEVEL: 'minLevel',
 }
 
-// 必须严格大于 Σ有_i 的理论上限（46 件 × 每件最多 99 = 4554），
-// 否则「总件数最少」这个次要目标会把「补件最少」这个主要目标顶翻
-const BIG = 100000
-const DEFAULT_MAX_PER_ITEM = 30
+// 摆放总件数上限（已有的 + 补的一起算）
+export const MAX_PLACED = 15
+
+// 「补件最少」优先于「总件数最少」。系数只需严格大于总件数上限即可。
+const BIG = 1000
+// 无解降级时，缺口的权重必须压过件数：单件成本最大 1，最多 MAX_PLACED 件
+const SLACK_WEIGHT = 1000
 
 export function combineNeeds(seeds) {
   if (seeds.length === 0) return [1, 1, 1, 1, 1, 1]
   return ATTRS.map((_, i) => Math.max(...seeds.map((s) => s.need[i])))
 }
 
-function buildModel({ furniture, owned, need, mode, thresholds, excluded, maxPerItem }) {
+function itemCost(f, isOwned, mode) {
+  if (mode === MODES.MIN_BUY_THEN_TOTAL) return isOwned ? 1 : BIG
+  if (mode === MODES.MIN_LEVEL) return isOwned ? 0 : f.level
+  return isOwned ? 0 : 1
+}
+
+/**
+ * 每件家具一个 0/1 变量：同一件摆两个第二个不生效，所以没有数量概念。
+ * 属性相同但名字不同的家具（石灯/荷盆等）是两件不同家具，各自生效。
+ *
+ * relax=true 时给每个属性加一个缺口变量，用于需求凑不出来时求「最接近的方案」。
+ */
+function buildModel({ furniture, ownedSet, need, mode, thresholds, excluded, maxPlaced, relax }) {
   const model = { optimize: 'cost', opType: 'min', constraints: {}, variables: {}, ints: {} }
 
   // 只对需求 > 1 级的属性建约束：1 级无下限，数值可以是负数
@@ -29,103 +44,100 @@ function buildModel({ furniture, owned, need, mode, thresholds, excluded, maxPer
     }
   })
 
-  for (const f of furniture) {
-    const ownCount = owned[f.name] || 0
-    if (ownCount > 0) {
-      // 已有家具成本为 0，下界 0 上界为拥有量 —— 求解器自己决定摆几件、哪几件不摆
-      const have = { cost: mode === MODES.MIN_BUY_THEN_TOTAL ? 1 : 0 }
-      for (const attr of active) have[attr] = f[attr]
-      have['cap:' + f.name] = 1
-      model.constraints['cap:' + f.name] = { max: ownCount }
-      model.variables['have:' + f.name] = have
-      model.ints['have:' + f.name] = 1
-    }
+  model.constraints.placed = { max: maxPlaced }
 
-    const cost =
-      mode === MODES.MIN_LEVEL ? f.level : mode === MODES.MIN_BUY_THEN_TOTAL ? BIG : 1
-    const buy = { cost }
-    for (const attr of active) buy[attr] = f[attr]
-    buy['buycap:' + f.name] = 1
-    model.constraints['buycap:' + f.name] = { max: maxPerItem }
-    model.variables['buy:' + f.name] = buy
-    model.ints['buy:' + f.name] = 1
+  for (const f of furniture) {
+    const isOwned = ownedSet.has(f.name)
+    const v = { cost: relax ? (isOwned ? 0 : 1) : itemCost(f, isOwned, mode), placed: 1 }
+    for (const attr of active) v[attr] = f[attr]
+    v['pick:' + f.name] = 1
+    model.constraints['pick:' + f.name] = { max: 1 }
+    model.variables['pick:' + f.name] = v
+    model.ints['pick:' + f.name] = 1
+  }
+
+  if (relax) {
+    for (const attr of active) {
+      model.variables['slack:' + attr] = { cost: SLACK_WEIGHT, [attr]: 1 }
+    }
   }
 
   excluded.forEach((cut, idx) => {
     const key = 'cut' + idx
-    model.constraints[key] = { max: cut.total - 1 }
-    for (const name of cut.names) model.variables['buy:' + name][key] = 1
+    model.constraints[key] = { max: cut.names.length - 1 }
+    for (const name of cut.names) model.variables['pick:' + name][key] = 1
   })
 
   return model
 }
 
-function readPlan(raw, { furniture, owned, need, thresholds }) {
+function readPlan(raw, { furniture, ownedSet, need, thresholds }) {
   const buy = []
   const place = []
   for (const f of furniture) {
-    const b = Math.round(raw['buy:' + f.name] || 0)
-    const h = Math.round(raw['have:' + f.name] || 0)
-    if (b > 0) buy.push({ name: f.name, count: b })
-    if (h > 0) place.push({ name: f.name, count: h })
+    if (Math.round(raw['pick:' + f.name] || 0) <= 0) continue
+    if (ownedSet.has(f.name)) place.push({ name: f.name })
+    else buy.push({ name: f.name })
   }
-
-  const skip = []
-  for (const f of furniture) {
-    const ownCount = owned[f.name] || 0
-    const used = place.find((p) => p.name === f.name)?.count || 0
-    if (ownCount - used > 0) skip.push({ name: f.name, count: ownCount - used })
-  }
+  const picked = new Set([...buy, ...place].map((x) => x.name))
+  const skip = [...ownedSet].filter((name) => !picked.has(name)).map((name) => ({ name }))
 
   const byName = new Map(furniture.map((f) => [f.name, f]))
   const totals = { 风水: 0 }
   for (const attr of ATTRS) totals[attr] = 0
-  for (const { name, count } of [...buy, ...place]) {
+  for (const name of picked) {
     const f = byName.get(name)
-    totals['风水'] += f['风水'] * count
-    for (const attr of ATTRS) totals[attr] += f[attr] * count
+    totals['风水'] += f['风水']
+    for (const attr of ATTRS) totals[attr] += f[attr]
   }
 
+  let feasible = true
   const levels = {}
   ATTRS.forEach((attr, i) => {
-    levels[attr] = {
-      value: totals[attr],
-      level: valueToLevel(totals[attr], thresholds),
-      need: need[i],
-    }
+    const level = valueToLevel(totals[attr], thresholds)
+    const threshold = levelToThreshold(need[i], thresholds)
+    const gap = need[i] > 1 ? Math.max(0, threshold - totals[attr]) : 0
+    if (level < need[i]) feasible = false
+    levels[attr] = { value: totals[attr], level, need: need[i], gap }
   })
 
   return {
+    feasible,
     buy,
     place,
     skip,
     totals,
     levels,
-    buyCount: buy.reduce((a, x) => a + x.count, 0),
-    placeCount: place.reduce((a, x) => a + x.count, 0),
+    buyCount: buy.length,
+    placeCount: place.length,
+    totalCount: picked.size,
   }
 }
 
 export function solveOnce(opts) {
   const {
     furniture,
-    owned = {},
+    owned = [],
     need,
     mode = MODES.MIN_BUY,
     thresholds = DEFAULT_THRESHOLDS,
     excluded = [],
-    maxPerItem = DEFAULT_MAX_PER_ITEM,
+    maxPlaced = MAX_PLACED,
   } = opts
+  const ownedSet = new Set(owned)
+  const ctx = { furniture, ownedSet, need, thresholds }
 
-  // 全 1 级不需要求解，直接返回空方案
-  if (need.every((n) => n <= 1)) {
-    return readPlan({}, { furniture, owned, need, thresholds })
-  }
+  // 全 1 级不需要求解，什么都不用摆
+  if (need.every((n) => n <= 1)) return readPlan({}, ctx)
 
-  const model = buildModel({ furniture, owned, need, mode, thresholds, excluded, maxPerItem })
-  const raw = solverLib.Solve(model)
-  if (!raw || !raw.feasible) return null
-  return readPlan(raw, { furniture, owned, need, thresholds })
+  const args = { furniture, ownedSet, need, mode, thresholds, excluded, maxPlaced }
+  const strict = solverLib.Solve(buildModel({ ...args, relax: false }))
+  if (strict && strict.feasible) return readPlan(strict, ctx)
+
+  // 凑不出来：退而求其次，在件数上限内让总缺口最小，好让页面指出差多少
+  const relaxed = solverLib.Solve(buildModel({ ...args, relax: true }))
+  if (!relaxed || !relaxed.feasible) return null
+  return readPlan(relaxed, ctx)
 }
 
 export function solve(opts) {
@@ -136,9 +148,10 @@ export function solve(opts) {
     const plan = solveOnce({ ...opts, excluded })
     if (!plan) break
     plans.push(plan)
-    // 补 0 件时没有可排除的东西，再解也是同一套
+    // 凑不出来时不再给备选：后续解只会更差
+    if (!plan.feasible) break
     if (plan.buy.length === 0) break
-    excluded.push({ names: plan.buy.map((b) => b.name), total: plan.buyCount })
+    excluded.push({ names: plan.buy.map((b) => b.name) })
   }
   return plans
 }

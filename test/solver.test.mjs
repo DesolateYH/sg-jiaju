@@ -1,15 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solve, solveOnce, combineNeeds, MODES } from '../src/solver.js'
+import { solve, solveOnce, combineNeeds, MODES, MAX_PLACED } from '../src/solver.js'
+import { ATTRS } from '../src/levels.js'
 
 const seed = (n) => {
   const s = SEEDS.find((x) => x.name === n)
   if (!s) throw new Error('没有这个种子: ' + n)
   return s
 }
-const buyCount = (names, owned = {}, mode) =>
-  solveOnce({ furniture: FURNITURE, owned, need: combineNeeds(names.map(seed)), mode }).buyCount
+const plan = (names, owned = [], extra = {}) =>
+  solveOnce({ furniture: FURNITURE, owned, need: combineNeeds(names.map(seed)), ...extra })
+const buyCount = (names, owned = [], mode) => plan(names, owned, { mode }).buyCount
 
 test('combineNeeds 逐项取最大值', () => {
   assert.deepEqual(combineNeeds([seed('雏菊苗'), seed('薰衣草苗')]), [1, 1, 3, 1, 2, 1])
@@ -19,7 +21,7 @@ test('combineNeeds 空数组返回全 1', () => {
   assert.deepEqual(combineNeeds([]), [1, 1, 1, 1, 1, 1])
 })
 
-// spec 中的 10 个最优解锚点：无已有家具、允许重复购买时的最少补件数
+// 锚点全部来自实测：这 10 组就是玩家实际用过的家具套数
 const ANCHORS = [
   [['柳树苗'], 1],
   [['雏菊苗'], 1],
@@ -28,9 +30,9 @@ const ANCHORS = [
   [['橡胶树苗'], 2],
   [['土豆苗'], 2],
   [['雏菊苗', '薰衣草苗'], 3],
-  [['高级灵蕴树苗'], 3],
-  [['太极草幼苗'], 6],
-  [['面包树幼苗'], 8],
+  [['高级灵蕴树苗'], 4],
+  [['太极草幼苗'], 7],
+  [['面包树幼苗'], 9],
 ]
 for (const [names, expected] of ANCHORS) {
   test(`锚点 ${names.join('+')} 最少补 ${expected} 件`, () => {
@@ -42,117 +44,154 @@ test('三叶草苗六项全 1 级，补 0 件', () => {
   assert.equal(buyCount(['三叶草苗']), 0)
 })
 
+test('同一件家具不会被摆两个', () => {
+  for (const s of SEEDS) {
+    const p = plan([s.name])
+    const names = [...p.buy, ...p.place].map((x) => x.name)
+    assert.equal(new Set(names).size, names.length, `${s.name} 的方案里有重复家具`)
+  }
+})
+
+test('属性相同但名字不同的家具各自生效', () => {
+  // 太极草的实测解里同时用了石灯和荷盆，两者六项属性完全相同
+  const names = plan(['太极草幼苗']).buy.map((b) => b.name)
+  assert.ok(names.includes('石灯') && names.includes('荷盆'), '石灯和荷盆应该都能上场')
+})
+
+test('总件数不超过上限', () => {
+  for (const s of SEEDS) {
+    assert.ok(plan([s.name]).totalCount <= MAX_PLACED, `${s.name} 超过 ${MAX_PLACED} 件`)
+  }
+})
+
+test('件数上限可以调低，调低后解会变差或无解', () => {
+  const p = plan(['面包树幼苗'], [], { maxPlaced: 5 })
+  assert.equal(p.feasible, false)
+  assert.ok(p.totalCount <= 5)
+})
+
 test('达成的等级不低于需求', () => {
-  const need = combineNeeds([seed('面包树幼苗')])
-  const plan = solveOnce({ furniture: FURNITURE, need })
-  for (const [attr, info] of Object.entries(plan.levels)) {
+  const p = plan(['面包树幼苗'])
+  assert.equal(p.feasible, true)
+  for (const [attr, info] of Object.entries(p.levels)) {
     assert.ok(info.level >= info.need, `${attr}: ${info.value} 只有 ${info.level} 级，需 ${info.need} 级`)
+    assert.equal(info.gap, 0)
   }
 })
 
 test('面包树的属性合计满足阈值', () => {
-  const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]) })
-  assert.ok(plan.totals['华丽'] >= 10)
-  assert.ok(plan.totals['简约'] >= 100)
-  assert.ok(plan.totals['粗狂'] >= 100)
-  assert.ok(plan.totals['禅意'] >= 100)
+  const p = plan(['面包树幼苗'])
+  assert.ok(p.totals['华丽'] >= 10)
+  assert.ok(p.totals['简约'] >= 100)
+  assert.ok(p.totals['粗狂'] >= 100)
+  assert.ok(p.totals['禅意'] >= 100)
 })
 
 test('结果里包含风水合计', () => {
-  const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('柳树苗')]) })
-  assert.equal(typeof plan.totals['风水'], 'number')
+  assert.equal(typeof plan(['柳树苗']).totals['风水'], 'number')
 })
 
-test('已有 惊鹿×2+枯山水+苔藓石 种面包树，补 5 件', () => {
-  assert.equal(buyCount(['面包树幼苗'], { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }), 5)
+test('已有 惊鹿+枯山水+苔藓石 种面包树，补 6 件共 9 件', () => {
+  const p = plan(['面包树幼苗'], ['惊鹿', '枯山水', '苔藓石'])
+  assert.equal(p.buyCount, 6)
+  assert.equal(p.placeCount, 3)
+  assert.equal(p.totalCount, 9)
 })
 
 test('已有一件惊鹿就够种柳树苗，补 0 件', () => {
-  assert.equal(buyCount(['柳树苗'], { 惊鹿: 1 }), 0)
+  assert.equal(buyCount(['柳树苗'], ['惊鹿']), 0)
 })
 
 test('已有家具越多，补件数不增加', () => {
-  const none = buyCount(['面包树幼苗'])
-  const some = buyCount(['面包树幼苗'], { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 })
-  assert.ok(some <= none)
+  assert.ok(buyCount(['面包树幼苗'], ['惊鹿', '枯山水', '苔藓石']) <= buyCount(['面包树幼苗']))
 })
 
-test('用不上的已有家具进 skip', () => {
-  const plan = solveOnce({
-    furniture: FURNITURE,
-    owned: { 惊鹿: 1, 木马装饰: 3 },
-    need: combineNeeds([seed('柳树苗')]),
-  })
-  const total = (list, name) => list.find((x) => x.name === name)?.count || 0
-  assert.equal(total(plan.place, '惊鹿') + total(plan.skip, '惊鹿'), 1)
-  assert.equal(total(plan.place, '木马装饰') + total(plan.skip, '木马装饰'), 3)
+test('用不上的已有家具进 skip，且 place+skip 等于全部已有', () => {
+  const owned = ['惊鹿', '木马装饰', '泥塑盆栽']
+  const p = plan(['柳树苗'], owned)
+  const covered = [...p.place, ...p.skip].map((x) => x.name).sort()
+  assert.deepEqual(covered, [...owned].sort())
 })
 
-test('place 数量不超过拥有量', () => {
-  const owned = { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }
-  const plan = solveOnce({
-    furniture: FURNITURE,
-    owned,
-    need: combineNeeds([seed('面包树幼苗')]),
-  })
-  for (const p of plan.place) assert.ok(p.count <= (owned[p.name] || 0), `${p.name} 摆超了`)
+test('已有家具不会同时出现在 buy 里', () => {
+  const owned = ['惊鹿', '枯山水', '苔藓石']
+  const p = plan(['面包树幼苗'], owned)
+  for (const b of p.buy) assert.ok(!owned.includes(b.name), `${b.name} 已经有了不该再买`)
 })
 
-test('totals 同时算上买的和摆出来的已有家具', () => {
-  const plan = solveOnce({
-    furniture: FURNITURE,
-    owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 },
-    need: combineNeeds([seed('面包树幼苗')]),
-  })
+test('totals 只算摆出来的（买的 + 已有里要摆的）', () => {
+  const p = plan(['面包树幼苗'], ['惊鹿', '枯山水', '苔藓石'])
   const byName = new Map(FURNITURE.map((f) => [f.name, f]))
-  let 简约 = 0
-  for (const { name, count } of [...plan.buy, ...plan.place]) 简约 += byName.get(name)['简约'] * count
-  assert.equal(plan.totals['简约'], 简约)
-  assert.ok(plan.totals['简约'] >= 100)
+  for (const attr of ATTRS) {
+    const sum = [...p.buy, ...p.place].reduce((a, x) => a + byName.get(x.name)[attr], 0)
+    assert.equal(p.totals[attr], sum, attr)
+  }
 })
 
 test('三种模式都能解出面包树', () => {
   for (const mode of Object.values(MODES)) {
-    const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]), mode })
-    assert.ok(plan, `${mode} 无解`)
-    for (const info of Object.values(plan.levels)) assert.ok(info.level >= info.need)
+    const p = plan(['面包树幼苗'], [], { mode })
+    assert.ok(p && p.feasible, `${mode} 没解出来`)
   }
 })
 
 test('minBuy 的补件数不多于另外两个模式', () => {
   const n = ['面包树幼苗']
-  assert.ok(buyCount(n) <= buyCount(n, {}, MODES.MIN_BUY_THEN_TOTAL))
-  assert.ok(buyCount(n) <= buyCount(n, {}, MODES.MIN_LEVEL))
+  assert.ok(buyCount(n) <= buyCount(n, [], MODES.MIN_BUY_THEN_TOTAL))
+  assert.ok(buyCount(n) <= buyCount(n, [], MODES.MIN_LEVEL))
 })
 
 test('minBuyThenTotal 的补件数与 minBuy 相同', () => {
   const n = ['面包树幼苗']
-  assert.equal(buyCount(n, {}, MODES.MIN_BUY_THEN_TOTAL), buyCount(n))
+  assert.equal(buyCount(n, [], MODES.MIN_BUY_THEN_TOTAL), buyCount(n))
 })
 
-test('minBuyThenTotal 在有大量已有家具时不会被次要目标顶翻', () => {
-  // Σ有_i 的量级越大，越能暴露 BIG 系数取太小的问题
-  const owned = {}
-  for (const f of FURNITURE) owned[f.name] = 99
-  const plan = solveOnce({
-    furniture: FURNITURE,
-    owned,
-    need: combineNeeds([seed('面包树幼苗')]),
-    mode: MODES.MIN_BUY_THEN_TOTAL,
-  })
-  assert.equal(plan.buyCount, 0)
+test('minBuyThenTotal 在拥有全部家具时补 0 件且总件数最少', () => {
+  const all = FURNITURE.map((f) => f.name)
+  const p = plan(['面包树幼苗'], all, { mode: MODES.MIN_BUY_THEN_TOTAL })
+  assert.equal(p.buyCount, 0)
+  assert.equal(p.totalCount, buyCount(['面包树幼苗']))
 })
 
 test('minLevel 补的家具总等级不高于 minBuy', () => {
   const byName = new Map(FURNITURE.map((f) => [f.name, f]))
-  const totalLevel = (mode) => {
-    const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]), mode })
-    return plan.buy.reduce((a, b) => a + byName.get(b.name).level * b.count, 0)
-  }
+  const totalLevel = (mode) =>
+    plan(['面包树幼苗'], [], { mode }).buy.reduce((a, b) => a + byName.get(b.name).level, 0)
   assert.ok(totalLevel(MODES.MIN_LEVEL) <= totalLevel(MODES.MIN_BUY))
 })
 
-const planKey = (p) => p.buy.map((b) => `${b.name}×${b.count}`).sort().join('|')
+test('凑不出来时返回最接近的方案并标出缺口', () => {
+  const p = plan(['面包树幼苗', '太极草幼苗'])
+  assert.equal(p.feasible, false)
+  assert.equal(p.totalCount, MAX_PLACED, '应该把 15 件用满')
+  const short = Object.entries(p.levels).filter(([, v]) => v.gap > 0)
+  assert.ok(short.length > 0, '应该至少有一项有缺口')
+  for (const [attr, info] of short) {
+    assert.ok(info.level < info.need, `${attr} 有缺口就不该达标`)
+  }
+})
+
+test('缺口等于阈值减去实际值', () => {
+  const p = plan(['面包树幼苗', '太极草幼苗'])
+  // 简约需 5 级 = 200
+  assert.equal(p.levels['简约'].gap, Math.max(0, 200 - p.levels['简约'].value))
+})
+
+test('达标的属性缺口为 0', () => {
+  const p = plan(['面包树幼苗', '太极草幼苗'])
+  for (const info of Object.values(p.levels)) {
+    if (info.level >= info.need) assert.equal(info.gap, 0)
+  }
+})
+
+test('全部 20 个种子一起也能返回最接近方案而不是崩掉', () => {
+  const p = plan(SEEDS.map((s) => s.name))
+  assert.ok(p)
+  assert.equal(p.feasible, false)
+  assert.ok(p.totalCount <= MAX_PLACED)
+})
+
+const planKey = (p) => p.buy.map((b) => b.name).sort().join('|')
 
 test('备选方案互不相同', () => {
   const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('棉花糖幼苗')]), altCount: 5 })
@@ -170,11 +209,7 @@ test('备选方案的补件数单调不减', () => {
 
 test('每套备选方案都真的达标', () => {
   const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('高级灵蕴树苗')]), altCount: 4 })
-  for (const plan of plans) {
-    for (const [attr, info] of Object.entries(plan.levels)) {
-      assert.ok(info.level >= info.need, `${attr} 未达标`)
-    }
-  }
+  for (const p of plans) assert.equal(p.feasible, true)
 })
 
 test('altCount 限制方案数量', () => {
@@ -185,4 +220,14 @@ test('altCount 限制方案数量', () => {
 test('补 0 件时只返回一套方案', () => {
   const plans = solve({ furniture: FURNITURE, need: combineNeeds([seed('三叶草苗')]), altCount: 5 })
   assert.equal(plans.length, 1)
+})
+
+test('凑不出来时只返回一套方案', () => {
+  const plans = solve({
+    furniture: FURNITURE,
+    need: combineNeeds([seed('面包树幼苗'), seed('太极草幼苗')]),
+    altCount: 5,
+  })
+  assert.equal(plans.length, 1)
+  assert.equal(plans[0].feasible, false)
 })
