@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solveOnce, combineNeeds } from '../src/solver.js'
+import { solveOnce, combineNeeds, MODES } from '../src/solver.js'
 
 const seed = (n) => {
   const s = SEEDS.find((x) => x.name === n)
@@ -109,4 +109,45 @@ test('totals 同时算上买的和摆出来的已有家具', () => {
   for (const { name, count } of [...plan.buy, ...plan.place]) 简约 += byName.get(name)['简约'] * count
   assert.equal(plan.totals['简约'], 简约)
   assert.ok(plan.totals['简约'] >= 100)
+})
+
+test('三种模式都能解出面包树', () => {
+  for (const mode of Object.values(MODES)) {
+    const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]), mode })
+    assert.ok(plan, `${mode} 无解`)
+    for (const info of Object.values(plan.levels)) assert.ok(info.level >= info.need)
+  }
+})
+
+test('minBuy 的补件数不多于另外两个模式', () => {
+  const n = ['面包树幼苗']
+  assert.ok(buyCount(n) <= buyCount(n, {}, MODES.MIN_BUY_THEN_TOTAL))
+  assert.ok(buyCount(n) <= buyCount(n, {}, MODES.MIN_LEVEL))
+})
+
+test('minBuyThenTotal 的补件数与 minBuy 相同', () => {
+  const n = ['面包树幼苗']
+  assert.equal(buyCount(n, {}, MODES.MIN_BUY_THEN_TOTAL), buyCount(n))
+})
+
+test('minBuyThenTotal 在有大量已有家具时不会被次要目标顶翻', () => {
+  // Σ有_i 的量级越大，越能暴露 BIG 系数取太小的问题
+  const owned = {}
+  for (const f of FURNITURE) owned[f.name] = 99
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    owned,
+    need: combineNeeds([seed('面包树幼苗')]),
+    mode: MODES.MIN_BUY_THEN_TOTAL,
+  })
+  assert.equal(plan.buyCount, 0)
+})
+
+test('minLevel 补的家具总等级不高于 minBuy', () => {
+  const byName = new Map(FURNITURE.map((f) => [f.name, f]))
+  const totalLevel = (mode) => {
+    const plan = solveOnce({ furniture: FURNITURE, need: combineNeeds([seed('面包树幼苗')]), mode })
+    return plan.buy.reduce((a, b) => a + byName.get(b.name).level * b.count, 0)
+  }
+  assert.ok(totalLevel(MODES.MIN_LEVEL) <= totalLevel(MODES.MIN_BUY))
 })
