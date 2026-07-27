@@ -128,17 +128,18 @@ test('totals 只算摆出来的（买的 + 已有里要摆的）', () => {
   }
 })
 
-test('三种模式都能解出面包树', () => {
+test('每种模式都能解出面包树', () => {
   for (const mode of Object.values(MODES)) {
     const p = plan(['面包树幼苗'], [], { mode })
     assert.ok(p && p.feasible, `${mode} 没解出来`)
   }
 })
 
-test('minBuy 的补件数不多于另外两个模式', () => {
+test('minBuy 的补件数不多于其他任何模式', () => {
   const n = ['面包树幼苗']
-  assert.ok(buyCount(n) <= buyCount(n, [], MODES.MIN_BUY_THEN_TOTAL))
-  assert.ok(buyCount(n) <= buyCount(n, [], MODES.MIN_LEVEL))
+  for (const mode of Object.values(MODES)) {
+    assert.ok(buyCount(n) <= buyCount(n, [], mode), mode)
+  }
 })
 
 test('minBuyThenTotal 的补件数与 minBuy 相同', () => {
@@ -158,6 +159,69 @@ test('minLevel 补的家具总等级不高于 minBuy', () => {
   const totalLevel = (mode) =>
     plan(['面包树幼苗'], [], { mode }).buy.reduce((a, b) => a + byName.get(b.name).level, 0)
   assert.ok(totalLevel(MODES.MIN_LEVEL) <= totalLevel(MODES.MIN_BUY))
+})
+
+const levelOf = new Map(FURNITURE.map((f) => [f.name, f.level]))
+const avgLevel = (p) =>
+  [...p.buy, ...p.place].reduce((a, x) => a + levelOf.get(x.name), 0) / p.totalCount
+
+test('maxItems 会把件数顶到上限', () => {
+  for (const name of ['面包树幼苗', '太极草幼苗', '珍珠蚌', '高级灵蕴树苗', '柳树苗']) {
+    const p = plan([name], [], { mode: MODES.MAX_ITEMS })
+    assert.equal(p.totalCount, MAX_PLACED, `${name} 没摆满`)
+    assert.equal(p.feasible, true, `${name} 摆满后反而不达标`)
+  }
+})
+
+test('maxItems 的件数不少于其他任何模式', () => {
+  const n = ['面包树幼苗']
+  const maxi = plan(n, [], { mode: MODES.MAX_ITEMS }).totalCount
+  for (const mode of Object.values(MODES)) {
+    assert.ok(maxi >= plan(n, [], { mode }).totalCount, mode)
+  }
+})
+
+test('maxItems 摊薄了单件家具的等级', () => {
+  for (const name of ['面包树幼苗', '太极草幼苗', '珍珠蚌', '高级灵蕴树苗', '柳树苗']) {
+    const lean = plan([name], [], { mode: MODES.MIN_BUY })
+    const full = plan([name], [], { mode: MODES.MAX_ITEMS })
+    assert.ok(
+      avgLevel(full) < avgLevel(lean),
+      `${name}: 摆满后单件平均等级 ${avgLevel(full).toFixed(2)} 没低于 ${avgLevel(lean).toFixed(2)}`
+    )
+  }
+})
+
+test('maxItems 优先用已有家具', () => {
+  const owned = ['木马装饰', '泥塑盆栽', '大象摆饰']
+  const p = plan(['柳树苗'], owned, { mode: MODES.MAX_ITEMS })
+  assert.equal(p.placeCount, owned.length, '已有的低级家具都该被摆上')
+})
+
+test('maxItems 凑不出来时仍然走降级', () => {
+  const p = plan(['面包树幼苗', '太极草幼苗'], [], { mode: MODES.MAX_ITEMS })
+  assert.equal(p.feasible, false)
+  assert.ok(Object.values(p.levels).some((v) => v.gap > 0))
+})
+
+test('需求全是 1 级时 maxItems 也不摆东西', () => {
+  // 没有任何要求，摆满 15 件毫无意义，直接短路返回空方案
+  const p = plan(['三叶草苗'], [], { mode: MODES.MAX_ITEMS })
+  assert.equal(p.totalCount, 0)
+})
+
+test('maxItems 也能出多套备选', () => {
+  const plans = solve({
+    furniture: FURNITURE,
+    need: combineNeeds([seed('高级灵蕴树苗')]),
+    mode: MODES.MAX_ITEMS,
+    altCount: 5,
+  })
+  assert.ok(plans.length >= 2)
+  for (const p of plans) {
+    assert.equal(p.feasible, true)
+    assert.ok(p.totalCount <= MAX_PLACED)
+  }
 })
 
 test('凑不出来时返回最接近的方案并标出缺口', () => {

@@ -5,6 +5,7 @@ export const MODES = {
   MIN_BUY: 'minBuy',
   MIN_BUY_THEN_TOTAL: 'minBuyThenTotal',
   MIN_LEVEL: 'minLevel',
+  MAX_ITEMS: 'maxItems',
 }
 
 // 摆放总件数上限（已有的 + 补的一起算）
@@ -26,6 +27,10 @@ export function combineNeeds(seeds) {
 function itemCost(f, isOwned, mode) {
   if (mode === MODES.MIN_BUY_THEN_TOTAL) return isOwned ? 1 : BIG
   if (mode === MODES.MIN_LEVEL) return isOwned ? 0 : f.level
+  // 尽量摆满：每多摆一件都是一大笔负成本，所以会一路顶到件数上限；
+  // 再用家具等级做次要项，同样件数下优先挑低级好做的。
+  // −BIG 远大于等级项的上限（4 × 15 = 60），不会被翻转。
+  if (mode === MODES.MAX_ITEMS) return -BIG + (isOwned ? 0 : f.level)
   return isOwned ? 0 : 1
 }
 
