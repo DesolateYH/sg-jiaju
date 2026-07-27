@@ -9,7 +9,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "javascript-lp-solver": "^0.4.24"
+    "javascript-lp-solver": "^1.0.3"
   },
   "devDependencies": {
     "esbuild": "^0.28.1"
