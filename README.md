@@ -6,6 +6,33 @@
 
 直接用浏览器打开 `dist/index.html`，不需要服务器、不需要联网。
 
+线上地址：<http://example.com/sg-furniture/>（无鉴权，公网可访问）
+
+## 部署
+
+```bash
+./deploy.sh              # 跑测试 + 构建 + 部署 + 校验
+./deploy.sh --skip-tests # 跳过测试
+./deploy.sh --check      # 只看线上现状，不做改动
+```
+
+服务器上 nginx 跑在 Docker 容器 `market-web-1` 里（market 项目），前面是个 React SPA，
+配的是 `try_files $uri $uri/ /index.html`——所以未部署时访问 `/sg-furniture` 会返回那个
+SPA 的 200，不是 404，别被骗了。
+
+静态页按服务器上既有的 `/wolf` 套路挂载，`docker-compose.yml` 的 web 服务里有一行：
+
+```yaml
+- ./static/sg-furniture:/usr/share/nginx/html/sg-furniture:ro
+```
+
+部署脚本**不重启也不重建容器**，同机器上的 market 站点不会中断：先把文件传到宿主机的
+挂载源（容器重建后仍在），再 `docker cp` 进运行中的容器（立即生效）。收尾会校验线上
+内容与本地产物字节级一致，并确认同机器的 `/` 和 `/wolf/` 没被影响。
+
+主机、路径等都能用环境变量覆盖：`DEPLOY_HOST` / `DEPLOY_REMOTE_DIR` /
+`DEPLOY_CONTAINER` / `DEPLOY_URL` / `DEPLOY_COMPOSE`。
+
 ## 开发
 
 ```bash
