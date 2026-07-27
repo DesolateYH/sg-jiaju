@@ -2,30 +2,27 @@ import { DEFAULT_THRESHOLDS } from './levels.js'
 import { MODES } from './solver.js'
 
 export const STORAGE_KEY = 'sg-jiaju-state-v1'
-export const MAX_COUNT = 99
 
 export const DEFAULT_STATE = {
-  owned: {},
+  owned: [],
   selectedSeeds: [],
   mode: MODES.MIN_BUY,
   altCount: 5,
   thresholds: { ...DEFAULT_THRESHOLDS },
 }
 
-export function clampCount(value) {
-  const n = Math.floor(Number(value))
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return Math.min(n, MAX_COUNT)
-}
-
+/**
+ * owned 现在是家具名数组——同一件家具摆两个第二个不生效，所以没有数量概念。
+ * 旧存档是 { 家具名: 数量 } 的形式，这里一并接住，取数量 > 0 的名字。
+ */
 function cleanOwned(raw) {
-  const out = {}
-  if (!raw || typeof raw !== 'object') return out
-  for (const [name, value] of Object.entries(raw)) {
-    const n = clampCount(value)
-    if (n > 0) out[name] = n
+  if (Array.isArray(raw)) return [...new Set(raw.filter((n) => typeof n === 'string'))]
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw)
+      .filter(([, v]) => Number(v) > 0)
+      .map(([name]) => name)
   }
-  return out
+  return []
 }
 
 function cleanThresholds(raw) {

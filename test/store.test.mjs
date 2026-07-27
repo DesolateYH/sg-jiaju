@@ -10,9 +10,14 @@ const fakeStorage = (initial) => {
     removeItem: (k) => map.delete(k),
   }
 }
+const stored = (obj) => fakeStorage({ [STORAGE_KEY]: JSON.stringify(obj) })
 
 test('空存储返回默认状态', () => {
   assert.deepEqual(loadState(fakeStorage()), DEFAULT_STATE)
+})
+
+test('默认 owned 是空数组', () => {
+  assert.deepEqual(DEFAULT_STATE.owned, [])
 })
 
 test('损坏的 JSON 返回默认状态且不抛异常', () => {
@@ -22,49 +27,55 @@ test('损坏的 JSON 返回默认状态且不抛异常', () => {
 test('存进去能读出来', () => {
   const s = fakeStorage()
   saveState(s, {
-    owned: { 惊鹿: 2 },
+    owned: ['惊鹿', '枯山水'],
     selectedSeeds: ['面包树幼苗'],
     mode: 'minLevel',
     altCount: 3,
     thresholds: { 2: 10, 3: 50, 4: 100, 5: 200 },
   })
   const loaded = loadState(s)
-  assert.deepEqual(loaded.owned, { 惊鹿: 2 })
+  assert.deepEqual(loaded.owned, ['惊鹿', '枯山水'])
   assert.deepEqual(loaded.selectedSeeds, ['面包树幼苗'])
   assert.equal(loaded.mode, 'minLevel')
   assert.equal(loaded.altCount, 3)
 })
 
-test('数量非法值被清洗掉', () => {
-  const s = fakeStorage({
-    [STORAGE_KEY]: JSON.stringify({ owned: { 惊鹿: -3, 枯山水: 2.7, 苔藓石: 'abc', 石灯: 500, 荷盆: 2 } }),
-  })
-  assert.deepEqual(loadState(s).owned, { 枯山水: 2, 石灯: 99, 荷盆: 2 })
+test('旧存档的数量形式会迁移成名称数组', () => {
+  const loaded = loadState(stored({ owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 0 } }))
+  assert.deepEqual(loaded.owned, ['惊鹿', '枯山水'])
 })
 
-test('数量为 0 的条目不保留', () => {
-  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ owned: { 惊鹿: 0 } }) })
-  assert.deepEqual(loadState(s).owned, {})
+test('旧存档里数量非法的条目被丢掉', () => {
+  const loaded = loadState(stored({ owned: { 惊鹿: -3, 枯山水: 'abc', 石灯: 1 } }))
+  assert.deepEqual(loaded.owned, ['石灯'])
+})
+
+test('owned 数组里的重复名字会被去掉', () => {
+  assert.deepEqual(loadState(stored({ owned: ['惊鹿', '惊鹿', '枯山水'] })).owned, ['惊鹿', '枯山水'])
+})
+
+test('owned 里的非字符串被过滤', () => {
+  assert.deepEqual(loadState(stored({ owned: ['惊鹿', 42, null] })).owned, ['惊鹿'])
+})
+
+test('owned 是别的类型时回落成空数组', () => {
+  assert.deepEqual(loadState(stored({ owned: '惊鹿' })).owned, [])
 })
 
 test('未知模式回落到默认值', () => {
-  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ mode: '瞎写的' }) })
-  assert.equal(loadState(s).mode, DEFAULT_STATE.mode)
+  assert.equal(loadState(stored({ mode: '瞎写的' })).mode, DEFAULT_STATE.mode)
 })
 
 test('selectedSeeds 不是数组时回落', () => {
-  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ selectedSeeds: '面包树幼苗' }) })
-  assert.deepEqual(loadState(s).selectedSeeds, [])
+  assert.deepEqual(loadState(stored({ selectedSeeds: '面包树幼苗' })).selectedSeeds, [])
 })
 
 test('阈值非法时回落到默认阈值', () => {
-  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ thresholds: { 2: 'x', 3: 50, 4: 100, 5: 200 } }) })
-  assert.deepEqual(loadState(s).thresholds, DEFAULT_STATE.thresholds)
+  assert.deepEqual(loadState(stored({ thresholds: { 2: 'x', 3: 50, 4: 100, 5: 200 } })).thresholds, DEFAULT_STATE.thresholds)
 })
 
 test('阈值不递增时回落到默认阈值', () => {
-  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ thresholds: { 2: 100, 3: 50, 4: 10, 5: 200 } }) })
-  assert.deepEqual(loadState(s).thresholds, DEFAULT_STATE.thresholds)
+  assert.deepEqual(loadState(stored({ thresholds: { 2: 100, 3: 50, 4: 10, 5: 200 } })).thresholds, DEFAULT_STATE.thresholds)
 })
 
 test('storage 抛异常时 saveState 不炸', () => {

@@ -1,4 +1,5 @@
 import { ATTRS } from './levels.js'
+import { MAX_PLACED } from './solver.js'
 
 export function esc(s) {
   return String(s)
@@ -10,31 +11,30 @@ export function esc(s) {
 
 const sign = (n) => (n > 0 ? '+' + n : String(n))
 
-function furnitureRow(f, count) {
+function furnitureRow(f, isOwned) {
   const attrs = ATTRS.map((a) =>
     f[a] === 0 ? '' : `<span class="a ${f[a] > 0 ? 'pos' : 'neg'}">${a}${sign(f[a])}</span>`
   ).join('')
-  return `<div class="row${count > 0 ? ' owned' : ''}" data-name="${esc(f.name)}">
-<div class="row-main"><span class="lv lv${f.level}">${f.level}</span><span class="nm">${esc(f.name)}</span></div>
-<div class="row-attrs">${attrs}</div>
-<div class="stepper">
-<button type="button" data-action="dec" data-name="${esc(f.name)}">−</button>
-<input type="number" min="0" max="99" step="1" value="${count}" data-action="set" data-name="${esc(f.name)}">
-<button type="button" data-action="inc" data-name="${esc(f.name)}">+</button>
-</div></div>`
+  return `<label class="row${isOwned ? ' owned' : ''}">
+<input type="checkbox" data-name="${esc(f.name)}"${isOwned ? ' checked' : ''}>
+<span class="row-main"><span class="lv lv${f.level}">${f.level}</span><span class="nm">${esc(f.name)}</span></span>
+<span class="row-attrs">${attrs}</span>
+</label>`
 }
 
 export function renderFurnitureList(furniture, owned, search) {
+  const ownedSet = new Set(owned)
   const q = (search || '').trim()
   const visible = q ? furniture.filter((f) => f.name.includes(q)) : furniture
+  if (visible.length === 0) return `<p class="empty">没有匹配「${esc(q)}」的家具</p>`
 
-  const ownedRows = visible.filter((f) => (owned[f.name] || 0) > 0)
-  const rest = visible.filter((f) => (owned[f.name] || 0) === 0)
+  const ownedRows = visible.filter((f) => ownedSet.has(f.name))
+  const rest = visible.filter((f) => !ownedSet.has(f.name))
 
   let html = ''
   if (ownedRows.length > 0) {
-    html += `<h3 class="group">已有 ${ownedRows.length} 种</h3>`
-    html += ownedRows.map((f) => furnitureRow(f, owned[f.name])).join('')
+    html += `<h3 class="group">已有 ${ownedRows.length} 件</h3>`
+    html += ownedRows.map((f) => furnitureRow(f, true)).join('')
   }
   const byCategory = new Map()
   for (const f of rest) {
@@ -43,9 +43,8 @@ export function renderFurnitureList(furniture, owned, search) {
   }
   for (const [category, list] of byCategory) {
     html += `<h3 class="group">${esc(category)}</h3>`
-    html += list.map((f) => furnitureRow(f, 0)).join('')
+    html += list.map((f) => furnitureRow(f, false)).join('')
   }
-  if (visible.length === 0) html = `<p class="empty">没有匹配「${esc(q)}」的家具</p>`
   return html
 }
 
@@ -66,10 +65,23 @@ function listBlock(title, items, extraClass, byName) {
     .map((x) => {
       const f = byName.get(x.name)
       const badge = f ? `<span class="lv lv${f.level}">${f.level}</span> ` : ''
-      return `<span class="pill ${extraClass}">${badge}${esc(x.name)} <b>×${x.count}</b></span>`
+      return `<span class="pill ${extraClass}">${badge}${esc(x.name)}</span>`
     })
     .join('')
   return `<div class="block"><h4>${esc(title)}</h4><div class="pills">${body}</div></div>`
+}
+
+function shortfallBlock(plan) {
+  const short = ATTRS.filter((a) => plan.levels[a].gap > 0)
+  if (short.length === 0) return ''
+  const items = short
+    .map((a) => `<li>${a}：还差 <b>${plan.levels[a].gap}</b>（需 ${plan.levels[a].need} 级，现在 ${plan.levels[a].level} 级）</li>`)
+    .join('')
+  return `<div class="block infeasible">
+<h4>这些树苗没法用一套布局同时满足</h4>
+<p class="warn">已经把 ${plan.totalCount} 件摆满（上限 ${MAX_PLACED} 件），仍然差：</p>
+<ul class="gaps">${items}</ul>
+<p class="note">试试少勾几个树苗，或者分批种。</p></div>`
 }
 
 function levelTable(plan) {
@@ -79,17 +91,17 @@ function levelTable(plan) {
     return `<tr class="${ok ? 'ok' : 'bad'}">
 <td>${a}</td><td class="num">${info.value}</td>
 <td>${info.level} 级</td><td>需 ${info.need} 级</td>
-<td>${ok ? '达标' : '未达标'}</td></tr>`
+<td>${ok ? '达标' : `差 ${info.gap}`}</td></tr>`
   }).join('')
   return `<div class="block"><h4>属性达成</h4>
 <table class="levels"><thead><tr><th>属性</th><th>合计</th><th>当前</th><th>需求</th><th></th></tr></thead>
 <tbody>${rows}</tbody></table>
-<p class="fengshui">风水合计 <b>${plan.totals['风水']}</b></p></div>`
+<p class="fengshui">风水合计 <b>${plan.totals['风水']}</b> · 摆放 <b>${plan.totalCount}/${MAX_PLACED}</b> 件</p></div>`
 }
 
 export function renderResult(result, furniture) {
   if (result.status === 'idle') {
-    return `<p class="hint">在右上角勾选要种的树苗，左边填上你已经有的家具，结果会自动算出来。</p>`
+    return `<p class="hint">在右上角勾选要种的树苗，左边勾上你已经有的家具，结果会自动算出来。</p>`
   }
 
   const stale = result.plans.length > 0 ? '下面是上一次的结果。' : ''
@@ -128,6 +140,7 @@ export function renderResult(result, furniture) {
 
   return (
     banner +
+    shortfallBlock(plan) +
     tabs +
     buy +
     listBlock(`最终摆放 · 已有的 ${plan.placeCount} 件`, plan.place, 'place', byName) +

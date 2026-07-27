@@ -85,11 +85,11 @@ test('app 能在无存档时启动，且不发起求解', () => {
 })
 
 test('有存档时 app 启动就发起求解，并内嵌了 worker 源码', () => {
-  const app = bootApp({ owned: { 惊鹿: 2 }, selectedSeeds: ['柳树苗'], mode: 'minBuy', altCount: 5 })
+  const app = bootApp({ owned: ['惊鹿'], selectedSeeds: ['柳树苗'], mode: 'minBuy', altCount: 5 })
   assert.ok(app.workerSrc && app.workerSrc.length > 10000, 'worker 源码太小，八成没打进去')
   assert.ok(app.posted, 'app 没有向 worker 发消息')
   // 沙箱里的对象来自另一个 realm，原型不同，deepStrictEqual 会误判，先拷回来
-  assert.deepEqual({ ...app.posted.payload.owned }, { 惊鹿: 2 })
+  assert.deepEqual([...app.posted.payload.owned], ['惊鹿'])
   assert.deepEqual([...app.posted.payload.need], [1, 2, 1, 2, 1, 1])
   assert.equal(app.posted.payload.furniture.length, 46)
 })
@@ -105,7 +105,7 @@ test('打包后的 worker 能算出正确结果', () => {
     id: 1,
     payload: {
       furniture: FURNITURE,
-      owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 },
+      owned: ['惊鹿', '枯山水', '苔藓石'],
       need: [2, 4, 1, 4, 1, 4],
       mode: 'minBuy',
       altCount: 3,
@@ -115,12 +115,13 @@ test('打包后的 worker 能算出正确结果', () => {
   assert.ok(out, 'worker 没有回消息')
   assert.equal(out.ok, true)
   assert.equal(out.id, 1)
-  assert.equal(out.plans[0].buyCount, 5)
+  assert.equal(out.plans[0].buyCount, 6)
+  assert.equal(out.plans[0].totalCount, 9)
   assert.ok(out.plans[0].totals['简约'] >= 100)
 })
 
 test('打包后的 worker 端到端跑通 app 发出的那条真实消息', () => {
-  const app = bootApp({ owned: { 惊鹿: 1 }, selectedSeeds: ['面包树幼苗'], mode: 'minBuy', altCount: 2 })
+  const app = bootApp({ owned: ['惊鹿'], selectedSeeds: ['面包树幼苗'], mode: 'minBuy', altCount: 2 })
   const w = runWorker(app.workerSrc)
   w.post(app.posted)
   const out = w.messages[0]
@@ -142,15 +143,16 @@ test('worker 出错时回 ok:false', () => {
 // 端到端场景：从存档状态启动 app，把它真实发出的那条消息喂给打包后的 worker，
 // 断言补件数。这些数字来自 spec 的锚点，其中面包树 8 件、补 5 件两处经独立穷举复核。
 const SCENARIOS = [
-  { seeds: ['面包树幼苗'], owned: {}, expect: 8 },
-  { seeds: ['太极草幼苗'], owned: {}, expect: 6 },
-  { seeds: ['棉花糖幼苗'], owned: {}, expect: 2 },
-  { seeds: ['柳树苗'], owned: {}, expect: 1 },
-  { seeds: ['面包树幼苗'], owned: { 惊鹿: 2, 枯山水: 1, 苔藓石: 1 }, expect: 5 },
-  { seeds: ['雏菊苗', '薰衣草苗'], owned: {}, expect: 3 },
+  { seeds: ['面包树幼苗'], owned: [], expect: 9 },
+  { seeds: ['太极草幼苗'], owned: [], expect: 7 },
+  { seeds: ['高级灵蕴树苗'], owned: [], expect: 4 },
+  { seeds: ['棉花糖幼苗'], owned: [], expect: 2 },
+  { seeds: ['柳树苗'], owned: [], expect: 1 },
+  { seeds: ['面包树幼苗'], owned: ['惊鹿', '枯山水', '苔藓石'], expect: 6 },
+  { seeds: ['雏菊苗', '薰衣草苗'], owned: [], expect: 3 },
 ]
 for (const { seeds, owned, expect } of SCENARIOS) {
-  const label = Object.keys(owned).length ? `${seeds.join('+')}（带已有家具）` : seeds.join('+')
+  const label = owned.length ? `${seeds.join('+')}（带已有家具）` : seeds.join('+')
   test(`端到端 ${label} → 补 ${expect} 件`, () => {
     const app = bootApp({ owned, selectedSeeds: seeds, mode: 'minBuy', altCount: 1 })
     const w = runWorker(app.workerSrc)
@@ -161,9 +163,9 @@ for (const { seeds, owned, expect } of SCENARIOS) {
   })
 }
 
-test('端到端 勾全部 20 个种子仍能算出结果', () => {
+test('端到端 勾全部 20 个种子返回最接近方案并标出缺口', () => {
   const app = bootApp({
-    owned: {},
+    owned: [],
     selectedSeeds: SEED_NAMES,
     mode: 'minBuy',
     altCount: 1,
@@ -174,9 +176,11 @@ test('端到端 勾全部 20 个种子仍能算出结果', () => {
   const ms = Number(process.hrtime.bigint() - started) / 1e6
   const out = w.messages[0]
   assert.equal(out.ok, true)
-  assert.ok(out.plans[0].buyCount > 0)
-  for (const [attr, info] of Object.entries(out.plans[0].levels)) {
-    assert.ok(info.level >= info.need, `${attr} 未达标`)
-  }
+  assert.equal(out.plans[0].feasible, false, '20 个种子凑不出一套通吃的布局')
+  assert.ok(out.plans[0].totalCount <= 15)
+  assert.ok(
+    Object.values(out.plans[0].levels).some((v) => v.gap > 0),
+    '应该标出缺口'
+  )
   assert.ok(ms < 20000, `耗时 ${ms.toFixed(0)}ms，超过了页面 20 秒的超时上限`)
 })

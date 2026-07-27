@@ -1,6 +1,6 @@
 import { FURNITURE, SEEDS } from './data.js'
 import { DEFAULT_THRESHOLDS } from './levels.js'
-import { loadState, saveState, clampCount } from './store.js'
+import { loadState, saveState } from './store.js'
 import { combineNeeds } from './solver.js'
 import { renderFurnitureList, renderSeedChips, renderResult } from './render.js'
 
@@ -128,28 +128,16 @@ function persist() {
 }
 
 // ---- 事件 ----
-function setCount(name, value) {
-  const n = clampCount(value)
-  if (n > 0) state.owned[name] = n
-  else delete state.owned[name]
-  persist()
-  requestSolve()
-}
-
-els.furniture.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-action]')
-  if (!btn) return
-  const name = btn.dataset.name
-  const current = state.owned[name] || 0
-  setCount(name, btn.dataset.action === 'inc' ? current + 1 : current - 1)
-  paintFurniture()
-})
-
 els.furniture.addEventListener('change', (e) => {
-  const input = e.target.closest('input[data-action="set"]')
-  if (!input) return
-  setCount(input.dataset.name, input.value)
+  const box = e.target.closest('input[type="checkbox"][data-name]')
+  if (!box) return
+  const name = box.dataset.name
+  state.owned = box.checked
+    ? [...state.owned, name]
+    : state.owned.filter((n) => n !== name)
+  persist()
   paintFurniture()
+  requestSolve()
 })
 
 els.search.addEventListener('input', () => {
@@ -158,7 +146,7 @@ els.search.addEventListener('input', () => {
 })
 
 els.clearOwned.addEventListener('click', () => {
-  state.owned = {}
+  state.owned = []
   persist()
   paintFurniture()
   requestSolve()
