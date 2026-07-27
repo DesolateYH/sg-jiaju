@@ -1,0 +1,17 @@
+{
+  "name": "sg-jiaju",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "家园家具规划器",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "javascript-lp-solver": "^1.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1"
+  }
+}
