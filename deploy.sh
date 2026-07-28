@@ -55,7 +55,7 @@ for arg in "$@"; do
     --check) check_only=1 ;;
     # 打印开头那段以 # 起始的说明，遇到第一行非注释就停
     -h|--help) sed -n '2,${/^#/!q;s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
-    *) echo "未知参数：$arg（可用 --skip-tests / --check / --help）" >&2; exit 2 ;;
+    *) echo "未知参数：${arg}（可用 --skip-tests / --check / --help）" >&2; exit 2 ;;
   esac
 done
 
@@ -108,7 +108,7 @@ say "上传"
 scp "${SSH_OPTS[@]}" "$LOCAL_FILE" "$DEPLOY_HOST:$DEPLOY_REMOTE_DIR/index.html"
 remote_host_md5=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" \
   "chmod 644 '$DEPLOY_REMOTE_DIR/index.html'; md5sum '$DEPLOY_REMOTE_DIR/index.html' | cut -d' ' -f1")
-[ "$remote_host_md5" = "$local_md5" ] || fail "上传后 md5 对不上（本地 $local_md5 / 远端 $remote_host_md5）"
+[ "$remote_host_md5" = "$local_md5" ] || fail "上传后 md5 对不上（本地 $local_md5 / 远端 ${remote_host_md5}）"
 echo "  宿主机 md5 一致"
 
 say "放进运行中的容器（不重启）"
@@ -123,16 +123,16 @@ say "校验"
 code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 30 "$DEPLOY_URL")
 [ "$code" = 200 ] || fail "$DEPLOY_URL 返回 $code"
 deployed_md5=$(remote_md5)
-[ "$deployed_md5" = "$local_md5" ] || fail "线上内容与本地不一致（本地 $local_md5 / 线上 $deployed_md5）"
+[ "$deployed_md5" = "$local_md5" ] || fail "线上内容与本地不一致（本地 $local_md5 / 线上 ${deployed_md5}）"
 echo "  $DEPLOY_URL -> 200，内容与本地字节级一致"
 
 # 同一个 nginx 可能还服务着别的站点，确认没被殃及
 if [ -n "${DEPLOY_SIBLING_PATHS:-}" ]; then
   for path in $DEPLOY_SIBLING_PATHS; do
     c=$(ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1$path")
-    [ "$c" = 200 ] || fail "同机器的 $path 返回 $c，可能被这次部署影响了"
+    [ "$c" = 200 ] || fail "同机器的 $path 返回 ${c}，可能被这次部署影响了"
   done
-  echo "  同机器的其他站点（$DEPLOY_SIBLING_PATHS）仍然正常"
+  echo "  同机器的其他站点（${DEPLOY_SIBLING_PATHS}）仍然正常"
 fi
 
 printf '\n\033[32m部署完成：%s\033[0m\n' "$DEPLOY_URL"
