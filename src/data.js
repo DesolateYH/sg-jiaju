@@ -554,6 +554,8 @@ export const FURNITURE = [
   }
 ]
 
+export const FURNITURE_LEVELS = [1,2,3,4]
+
 export const SEEDS = [
   {
     "name": "三叶草苗",

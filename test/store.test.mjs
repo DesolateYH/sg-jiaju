@@ -99,3 +99,31 @@ test('storage 抛异常时 saveState 不炸', () => {
   }
   assert.doesNotThrow(() => saveState(boom, DEFAULT_STATE))
 })
+
+test('默认 banLevels 是空数组', () => {
+  assert.deepEqual(DEFAULT_STATE.banLevels, [])
+})
+
+test('banLevels 存进去能读出来', () => {
+  const s = fakeStorage()
+  saveState(s, { ...DEFAULT_STATE, banLevels: [4] })
+  assert.deepEqual(loadState(s).banLevels, [4])
+})
+
+test('旧存档没有 banLevels 时读成空数组', () => {
+  assert.deepEqual(loadState(stored({ owned: ['惊鹿'] })).banLevels, [])
+})
+
+test('banLevels 不是数组时回落成空数组', () => {
+  assert.deepEqual(loadState(stored({ banLevels: 4 })).banLevels, [])
+  assert.deepEqual(loadState(stored({ banLevels: '4' })).banLevels, [])
+})
+
+test('banLevels 里的非法值被丢掉', () => {
+  // 0 和 9 不在数据的等级集合里，2.5 不是整数，'x' 不是数字
+  assert.deepEqual(loadState(stored({ banLevels: [0, 2, 9, 2.5, 'x', 4] })).banLevels, [2, 4])
+})
+
+test('banLevels 去重并升序', () => {
+  assert.deepEqual(loadState(stored({ banLevels: [4, 2, 4, 2] })).banLevels, [2, 4])
+})

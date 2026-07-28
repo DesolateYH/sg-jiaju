@@ -25,6 +25,9 @@ export function generate() {
     return f
   })
 
+  // 界面上的「不做这些等级」复选框据此渲染，不写死 1~4
+  const levels = [...new Set(furniture.map((f) => f.level))].sort((a, b) => a - b)
+
   const seeds = seedRows.map((row) => ({ name: row[0], need: row.slice(1).map(Number) }))
   for (const s of seeds) {
     if (s.need.length !== 6 || s.need.some((n) => !Number.isInteger(n))) {
@@ -35,6 +38,7 @@ export function generate() {
   const body =
     '// 本文件由 build/gen-data.mjs 生成，不要手工编辑\n' +
     `export const FURNITURE = ${JSON.stringify(furniture, null, 2)}\n\n` +
+    `export const FURNITURE_LEVELS = ${JSON.stringify(levels)}\n\n` +
     `export const SEEDS = ${JSON.stringify(seeds, null, 2)}\n`
   fs.writeFileSync(path.join(ROOT, 'src/data.js'), body)
   return { furniture: furniture.length, seeds: seeds.length }

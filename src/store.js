@@ -1,5 +1,6 @@
 import { DEFAULT_THRESHOLDS } from './levels.js'
 import { MODES, MAX_ALT_COUNT } from './solver.js'
+import { FURNITURE_LEVELS } from './data.js'
 
 export const STORAGE_KEY = 'sg-jiaju-state-v1'
 
@@ -8,6 +9,7 @@ export const DEFAULT_STATE = {
   selectedSeeds: [],
   mode: MODES.MIN_BUY,
   altCount: 5,
+  banLevels: [],
   thresholds: { ...DEFAULT_THRESHOLDS },
 }
 
@@ -23,6 +25,20 @@ function cleanOwned(raw) {
       .map(([name]) => name)
   }
   return []
+}
+
+/**
+ * banLevels 是「不去做这些等级的家具」。只保留数据里真实存在的等级，
+ * 顺带去重并升序——界面上的提示文案直接 join 出来，顺序乱了不好看。
+ */
+function cleanBanLevels(raw) {
+  if (!Array.isArray(raw)) return []
+  const set = new Set()
+  for (const v of raw) {
+    const n = Number(v)
+    if (Number.isInteger(n) && FURNITURE_LEVELS.includes(n)) set.add(n)
+  }
+  return [...set].sort((a, b) => a - b)
 }
 
 function cleanThresholds(raw) {
@@ -60,6 +76,7 @@ export function loadState(storage) {
       Number.isInteger(altCount) && altCount >= 1 && altCount <= MAX_ALT_COUNT
         ? altCount
         : DEFAULT_STATE.altCount,
+    banLevels: cleanBanLevels(parsed.banLevels),
     thresholds: cleanThresholds(parsed.thresholds),
   }
 }
@@ -73,6 +90,7 @@ export function saveState(storage, state) {
         selectedSeeds: state.selectedSeeds,
         mode: state.mode,
         altCount: state.altCount,
+        banLevels: state.banLevels,
         thresholds: state.thresholds,
       })
     )

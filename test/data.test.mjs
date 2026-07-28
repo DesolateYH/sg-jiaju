@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FURNITURE, SEEDS } from '../src/data.js'
+import { FURNITURE, SEEDS, FURNITURE_LEVELS } from '../src/data.js'
 import { ATTRS } from '../src/levels.js'
 import { CATEGORY_CAPS } from '../src/solver.js'
 
@@ -64,4 +64,9 @@ test('每个分类都有对应的摆放配额', () => {
   for (const f of FURNITURE) {
     assert.ok(f.category in CATEGORY_CAPS, `分类「${f.category}」没有配额，会静默不受限`)
   }
+})
+
+test('FURNITURE_LEVELS 覆盖数据里全部等级且升序去重', () => {
+  assert.deepEqual(FURNITURE_LEVELS, [1, 2, 3, 4])
+  assert.deepEqual(FURNITURE_LEVELS, [...new Set(FURNITURE.map((f) => f.level))].sort((a, b) => a - b))
 })
