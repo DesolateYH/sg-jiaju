@@ -378,3 +378,59 @@ test('maxItems 会把两个分类各自顶满', () => {
     assert.deepEqual(plan([name], [], { mode: MODES.MAX_ITEMS }).byCategory, { 室外装饰: 9, 室外设施: 6 }, name)
   }
 })
+
+test('禁 4 级后补货清单里不会出现 4 级家具', () => {
+  const p = plan(['面包树幼苗'], [], { banLevels: [4] })
+  for (const b of p.buy) assert.notEqual(levelOf.get(b.name), 4, `${b.name} 是 4 级，不该被推荐去做`)
+})
+
+test('禁 4 级后面包树要补 13 件', () => {
+  assert.equal(plan(['面包树幼苗'], [], { banLevels: [4] }).buyCount, 13)
+})
+
+test('禁 4 级只挡补货，已有的 4 级家具照样摆得出来', () => {
+  const owned = ['惊鹿', '枯山水', '苔藓石'] // 三件都是 4 级
+  const p = plan(['面包树幼苗'], owned, { banLevels: [4] })
+  assert.equal(p.buyCount, 7)
+  assert.equal(p.totalCount, 10)
+  assert.deepEqual(p.place.map((x) => x.name).sort(), [...owned].sort())
+  assert.deepEqual(p.byCategory, { 室外装饰: 7, 室外设施: 3 })
+})
+
+test('禁 4 级后太极草和太阳花都凑不出来，各差简约 5', () => {
+  for (const name of ['太极草幼苗', '太阳花苗']) {
+    const p = plan([name], [], { banLevels: [4] })
+    assert.equal(p.feasible, false, `${name} 禁 4 级后应该凑不出来`)
+    assert.equal(p.levels['简约'].gap, 5, `${name} 的简约缺口`)
+  }
+})
+
+test('banLevels 传空数组与不传结果一致', () => {
+  const withEmpty = plan(['面包树幼苗'], [], { banLevels: [] }).buy.map((x) => x.name).sort()
+  const without = plan(['面包树幼苗']).buy.map((x) => x.name).sort()
+  assert.deepEqual(withEmpty, without)
+})
+
+test('禁满全部等级且没有已有家具时返回 0 件加全额缺口', () => {
+  const p = plan(['面包树幼苗'], [], { banLevels: [1, 2, 3, 4] })
+  assert.equal(p.feasible, false)
+  assert.equal(p.totalCount, 0)
+  assert.equal(p.levels['简约'].gap, 100)
+})
+
+test('方案里原样回带 banLevels 供界面提示', () => {
+  assert.deepEqual(plan(['面包树幼苗'], [], { banLevels: [4] }).banLevels, [4])
+})
+
+test('禁 4 级时备选方案里也不含 4 级家具', () => {
+  const plans = solve({
+    furniture: FURNITURE,
+    need: combineNeeds([seed('高级灵蕴树苗')]),
+    banLevels: [4],
+    altCount: 5,
+  })
+  assert.equal(plans.length, 5)
+  for (const p of plans) {
+    for (const b of p.buy) assert.notEqual(levelOf.get(b.name), 4)
+  }
+})

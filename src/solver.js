@@ -81,13 +81,17 @@ function buildModel({ furniture, ownedSet, need, mode, thresholds, excluded, cap
   excluded.forEach((cut, idx) => {
     const key = 'cut' + idx
     model.constraints[key] = { max: cut.names.length - 1 }
-    for (const name of cut.names) model.variables['pick:' + name][key] = 1
+    for (const name of cut.names) {
+      // cut 里的家具可能已经被 banLevels 过滤出池子了
+      const v = model.variables['pick:' + name]
+      if (v) v[key] = 1
+    }
   })
 
   return model
 }
 
-function readPlan(raw, { furniture, ownedSet, need, thresholds }) {
+function readPlan(raw, { furniture, ownedSet, need, thresholds, banLevels }) {
   const buy = []
   const place = []
   for (const f of furniture) {
@@ -123,6 +127,7 @@ function readPlan(raw, { furniture, ownedSet, need, thresholds }) {
 
   return {
     feasible,
+    banLevels,
     buy,
     place,
     skip,
@@ -144,15 +149,20 @@ export function solveOnce(opts) {
     thresholds = DEFAULT_THRESHOLDS,
     excluded = [],
     caps = CATEGORY_CAPS,
+    banLevels = [],
     relaxFallback = true,
   } = opts
   const ownedSet = new Set(owned)
-  const ctx = { furniture, ownedSet, need, thresholds }
+  // 「不做某个等级」只挡补货：已有的照样留在池子里，摆得出来。
+  // 用过滤而不是加「Σ 被禁家具 = 0」的约束——模型更小，而且被禁家具压根不在
+  // 模型里，不可能因为求解器的数值误差混进结果。
+  const pool = furniture.filter((f) => !banLevels.includes(f.level) || ownedSet.has(f.name))
+  const ctx = { furniture: pool, ownedSet, need, thresholds, banLevels }
 
   // 全 1 级不需要求解，什么都不用摆
   if (need.every((n) => n <= 1)) return readPlan({}, ctx)
 
-  const args = { furniture, ownedSet, need, mode, thresholds, excluded, caps }
+  const args = { furniture: pool, ownedSet, need, mode, thresholds, excluded, caps }
   const strict = solverLib.Solve(buildModel({ ...args, relax: false }))
   if (strict && strict.feasible) return readPlan(strict, ctx)
 
