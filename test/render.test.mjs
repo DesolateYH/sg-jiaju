@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
 import { solveOnce, combineNeeds, CATEGORY_CAPS } from '../src/solver.js'
-import { esc, renderFurnitureList, renderSeedChips, renderResult } from '../src/render.js'
+import { esc, renderFurnitureList, renderSeedChips, renderResult, renderBanLevels } from '../src/render.js'
 
 const seed = (n) => SEEDS.find((s) => s.name === n)
 const planFor = (names, owned = []) =>
@@ -228,4 +228,22 @@ test('禁用多个等级时提示里都列出来', () => {
   assert.equal(plan.feasible, false)
   const html = renderResult(done([plan]), FURNITURE)
   assert.ok(html.includes('当前禁用了 3、4 级家具'))
+})
+
+test('禁用等级控件按传入的等级列表渲染', () => {
+  const html = renderBanLevels([1, 2, 3, 4], [])
+  for (const l of [1, 2, 3, 4]) {
+    assert.ok(html.includes(`data-level="${l}"`), `缺 ${l} 级的复选框`)
+  }
+  assert.ok(!html.includes('checked'), '没禁用任何等级时不该有勾')
+})
+
+test('禁用等级控件标出已勾选的等级', () => {
+  const html = renderBanLevels([1, 2, 3, 4], [4])
+  assert.ok(/data-level="4" checked/.test(html))
+  assert.ok(!/data-level="3" checked/.test(html))
+})
+
+test('禁用等级控件带上「只挡补货」的说明', () => {
+  assert.ok(renderBanLevels([1, 2, 3, 4], []).includes('已有的'))
 })

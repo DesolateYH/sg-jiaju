@@ -47,7 +47,8 @@ const html = `<!doctype html>
       <label><input type="radio" name="mode" value="minBuy"> 补件最少</label>
       <label><input type="radio" name="mode" value="minBuyThenTotal"> 补件最少，其次总件数最少</label>
       <label><input type="radio" name="mode" value="minLevel"> 补的家具总等级最低</label>
-      <label><input type="radio" name="mode" value="maxItems"> 尽量摆满 15 件（每件属性可以低一些）</label>
+      <label><input type="radio" name="mode" value="maxItems"> 尽量摆满（9 装饰 + 6 设施，每件属性可以低一些）</label>
+      <div id="ban-levels"></div>
       <label class="alt">备选方案 <input type="number" id="alt-count" min="1" max="20" step="1"> 套</label>
       <details id="advanced">
         <summary>高级设置：等级阈值</summary>

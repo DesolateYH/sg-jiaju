@@ -56,6 +56,10 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 #advanced { flex-basis: 100%; font-size: 13px; }
 #advanced summary { cursor: pointer; color: var(--muted); }
 #advanced label { display: inline-flex; margin: 6px 10px 0 0; }
+#ban-levels { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+#ban-levels .ban-title { color: var(--muted); }
+#ban-levels .ban-hint { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+#ban-levels input.ban { accent-color: var(--accent); }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0; }
 
 #result { padding-top: 12px; }

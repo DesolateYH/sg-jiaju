@@ -184,3 +184,32 @@ test('端到端 勾全部 20 个种子返回最接近方案并标出缺口', () 
   )
   assert.ok(ms < 20000, `耗时 ${ms.toFixed(0)}ms，超过了页面 20 秒的超时上限`)
 })
+
+test('app 把禁用等级一起发给 worker，端到端算出补 13 件', () => {
+  const app = bootApp({
+    owned: [],
+    selectedSeeds: ['面包树幼苗'],
+    mode: 'minBuy',
+    altCount: 1,
+    banLevels: [4],
+  })
+  assert.deepEqual([...app.posted.payload.banLevels], [4])
+  const w = runWorker(app.workerSrc)
+  w.post(app.posted)
+  const out = w.messages[0]
+  assert.equal(out.ok, true)
+  assert.equal(out.plans[0].buyCount, 13, '禁 4 级后面包树要补 13 件')
+  for (const b of out.plans[0].buy) {
+    const f = FURNITURE.find((x) => x.name === b.name)
+    assert.notEqual(f.level, 4)
+  }
+})
+
+test('端到端方案带上分类统计', () => {
+  const app = bootApp({ owned: [], selectedSeeds: ['面包树幼苗'], mode: 'minBuy', altCount: 1 })
+  const w = runWorker(app.workerSrc)
+  w.post(app.posted)
+  const p = w.messages[0].plans[0]
+  assert.equal(p.byCategory['室外装饰'], 6)
+  assert.equal(p.byCategory['室外设施'], 3)
+})

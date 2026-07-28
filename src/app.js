@@ -1,8 +1,8 @@
-import { FURNITURE, SEEDS } from './data.js'
+import { FURNITURE, SEEDS, FURNITURE_LEVELS } from './data.js'
 import { DEFAULT_THRESHOLDS } from './levels.js'
 import { loadState, saveState } from './store.js'
 import { combineNeeds, MAX_ALT_COUNT } from './solver.js'
-import { renderFurnitureList, renderSeedChips, renderResult } from './render.js'
+import { renderFurnitureList, renderSeedChips, renderResult, renderBanLevels } from './render.js'
 
 const WORKER_SRC = __WORKER_SRC__
 const DEBOUNCE_MS = 300
@@ -16,6 +16,7 @@ const els = {
   seeds: $('seeds'),
   controls: $('controls'),
   altCount: $('alt-count'),
+  banLevels: $('ban-levels'),
   advanced: $('advanced'),
   resetThresholds: $('reset-thresholds'),
   result: $('result'),
@@ -97,6 +98,7 @@ function runSolve() {
       owned: state.owned,
       need,
       mode: state.mode,
+      banLevels: state.banLevels,
       altCount: state.altCount,
       thresholds: state.thresholds,
     },
@@ -109,6 +111,9 @@ function paintFurniture() {
 }
 function paintSeeds() {
   els.seeds.innerHTML = renderSeedChips(SEEDS, state.selectedSeeds)
+}
+function paintBanLevels() {
+  els.banLevels.innerHTML = renderBanLevels(FURNITURE_LEVELS, state.banLevels)
 }
 function paintResult() {
   els.result.innerHTML = renderResult(state.result, FURNITURE)
@@ -171,6 +176,12 @@ els.controls.addEventListener('change', (e) => {
     const n = Math.floor(Number(els.altCount.value))
     state.altCount = Number.isFinite(n) ? Math.min(Math.max(n, 1), MAX_ALT_COUNT) : 5
     els.altCount.value = state.altCount
+  } else if (e.target.classList.contains('ban')) {
+    const level = Number(e.target.dataset.level)
+    // 一律重新赋值，不要 push——DEFAULT_STATE 的数组是浅拷贝共享的
+    state.banLevels = e.target.checked
+      ? [...state.banLevels, level].sort((a, b) => a - b)
+      : state.banLevels.filter((l) => l !== level)
   } else if (e.target.classList.contains('th')) {
     const next = { ...state.thresholds, [e.target.dataset.level]: Math.floor(Number(e.target.value)) }
     const ok =
@@ -210,6 +221,7 @@ els.result.addEventListener('click', (e) => {
 // ---- 启动 ----
 paintFurniture()
 paintSeeds()
+paintBanLevels()
 paintControls()
 paintResult()
 requestSolve()

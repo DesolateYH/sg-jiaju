@@ -175,3 +175,14 @@ export function renderResult(result, furniture) {
     levelTable(plan)
   )
 }
+
+export function renderBanLevels(levels, banned) {
+  const set = new Set(banned)
+  const boxes = levels
+    .map(
+      (l) =>
+        `<label><input type="checkbox" class="ban" data-level="${l}"${set.has(l) ? ' checked' : ''}> ${l} 级</label>`
+    )
+    .join('')
+  return `<span class="ban-title">不做这些等级：</span>${boxes}<span class="ban-hint">已有的该等级家具照样会摆出来，只是不会让你去做新的。</span>`
+}
