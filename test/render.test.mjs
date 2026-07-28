@@ -129,11 +129,13 @@ test('不用补时给出正面反馈', () => {
   assert.ok(renderResult(done([planFor('柳树苗', ['惊鹿'])]), FURNITURE).includes('不用补'))
 })
 
-test('凑不出来时列出每项缺口', () => {
+test('凑不出来时列出每项缺口并报实际配额', () => {
   const plan = planFor(['面包树幼苗', '太极草幼苗'])
   assert.equal(plan.feasible, false)
   const html = renderResult(done([plan]), FURNITURE)
   assert.ok(html.includes('没法用一套布局同时满足'))
+  assert.ok(html.includes('室外装饰 9/9'))
+  assert.ok(html.includes('室外设施 6/6'))
   for (const a of ['华丽', '简约', '精致', '粗狂', '人气', '禅意']) {
     if (plan.levels[a].gap > 0) assert.ok(html.includes(`还差 <b>${plan.levels[a].gap}</b>`), `${a} 的缺口没显示`)
   }
@@ -198,4 +200,32 @@ test('已有家具的摆放清单也分组', () => {
   const html = renderResult(done([plan]), FURNITURE)
   assert.ok(html.includes('最终摆放'))
   assert.ok(html.includes('室外装饰 3 件'), '已有的三件都是室外装饰')
+})
+
+test('无解且禁用了等级时，提示可以取消禁用', () => {
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    need: combineNeeds([seed('太极草幼苗')]),
+    banLevels: [4],
+  })
+  assert.equal(plan.feasible, false)
+  const html = renderResult(done([plan]), FURNITURE)
+  assert.ok(html.includes('当前禁用了 4 级家具'))
+})
+
+test('没禁用等级时不出现禁用提示', () => {
+  const html = renderResult(done([planFor(['面包树幼苗', '太极草幼苗'])]), FURNITURE)
+  assert.ok(html.includes('没法用一套布局同时满足'))
+  assert.ok(!html.includes('当前禁用了'))
+})
+
+test('禁用多个等级时提示里都列出来', () => {
+  const plan = solveOnce({
+    furniture: FURNITURE,
+    need: combineNeeds([seed('面包树幼苗')]),
+    banLevels: [3, 4],
+  })
+  assert.equal(plan.feasible, false)
+  const html = renderResult(done([plan]), FURNITURE)
+  assert.ok(html.includes('当前禁用了 3、4 级家具'))
 })

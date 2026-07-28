@@ -1,5 +1,5 @@
 import { ATTRS } from './levels.js'
-import { CATEGORY_CAPS, MAX_PLACED } from './solver.js'
+import { CATEGORY_CAPS } from './solver.js'
 
 export function esc(s) {
   return String(s)
@@ -93,11 +93,19 @@ function shortfallBlock(plan) {
   const items = short
     .map((a) => `<li>${a}：还差 <b>${plan.levels[a].gap}</b>（需 ${plan.levels[a].need} 级，现在 ${plan.levels[a].level} 级）</li>`)
     .join('')
+  const quota = Object.entries(CATEGORY_CAPS)
+    .map(([category, cap]) => `${esc(category)} ${plan.byCategory[category] || 0}/${cap}`)
+    .join(' · ')
+  // 禁用等级是很容易造成无解的原因，得点出来，否则用户会以为是树苗选多了
+  const banned =
+    plan.banLevels && plan.banLevels.length > 0
+      ? `<p class="note">当前禁用了 ${plan.banLevels.join('、')} 级家具，取消试试。</p>`
+      : ''
   return `<div class="block infeasible">
 <h4>这些树苗没法用一套布局同时满足</h4>
-<p class="warn">已经把 ${plan.totalCount} 件摆满（上限 ${MAX_PLACED} 件），仍然差：</p>
+<p class="warn">已经摆到 ${quota}，仍然差：</p>
 <ul class="gaps">${items}</ul>
-<p class="note">试试少勾几个树苗，或者分批种。</p></div>`
+${banned}<p class="note">试试少勾几个树苗，或者分批种。</p></div>`
 }
 
 function levelTable(plan) {
