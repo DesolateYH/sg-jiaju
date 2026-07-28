@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
 import { ATTRS } from '../src/levels.js'
+import { CATEGORY_CAPS } from '../src/solver.js'
 
 test('46 件家具，名称唯一', () => {
   assert.equal(FURNITURE.length, 46)
@@ -57,4 +58,10 @@ test('20 个种子，需求是 6 个 1~5 的数字', () => {
 
 test('面包树幼苗需求为 2,4,1,4,1,4', () => {
   assert.deepEqual(SEEDS.find((s) => s.name === '面包树幼苗').need, [2, 4, 1, 4, 1, 4])
+})
+
+test('每个分类都有对应的摆放配额', () => {
+  for (const f of FURNITURE) {
+    assert.ok(f.category in CATEGORY_CAPS, `分类「${f.category}」没有配额，会静默不受限`)
+  }
 })

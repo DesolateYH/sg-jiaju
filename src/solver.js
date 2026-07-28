@@ -8,8 +8,11 @@ export const MODES = {
   MAX_ITEMS: 'maxItems',
 }
 
-// 摆放总件数上限（已有的 + 补的一起算）
-export const MAX_PLACED = 15
+// 摆放上限按分类算，已有的和补的一起算
+export const CATEGORY_CAPS = { 室外装饰: 9, 室外设施: 6 }
+
+// 总件数上限是两条分类配额之和，不是一条独立规则。只用于展示与测试断言。
+export const MAX_PLACED = Object.values(CATEGORY_CAPS).reduce((a, b) => a + b, 0)
 
 // 备选方案最多算几套
 export const MAX_ALT_COUNT = 20
@@ -40,7 +43,7 @@ function itemCost(f, isOwned, mode) {
  *
  * relax=true 时给每个属性加一个缺口变量，用于需求凑不出来时求「最接近的方案」。
  */
-function buildModel({ furniture, ownedSet, need, mode, thresholds, excluded, maxPlaced, relax }) {
+function buildModel({ furniture, ownedSet, need, mode, thresholds, excluded, caps, relax }) {
   const model = { optimize: 'cost', opType: 'min', constraints: {}, variables: {}, ints: {} }
 
   // 只对需求 > 1 级的属性建约束：1 级无下限，数值可以是负数
@@ -52,11 +55,16 @@ function buildModel({ furniture, ownedSet, need, mode, thresholds, excluded, max
     }
   })
 
-  model.constraints.placed = { max: maxPlaced }
+  for (const [category, cap] of Object.entries(caps)) {
+    model.constraints['cat:' + category] = { max: cap }
+  }
 
   for (const f of furniture) {
     const isOwned = ownedSet.has(f.name)
-    const v = { cost: relax ? (isOwned ? 0 : 1) : itemCost(f, isOwned, mode), placed: 1 }
+    const v = {
+      cost: relax ? (isOwned ? 0 : 1) : itemCost(f, isOwned, mode),
+      ['cat:' + f.category]: 1,
+    }
     for (const attr of active) v[attr] = f[attr]
     v['pick:' + f.name] = 1
     model.constraints['pick:' + f.name] = { max: 1 }
@@ -93,8 +101,12 @@ function readPlan(raw, { furniture, ownedSet, need, thresholds }) {
   const byName = new Map(furniture.map((f) => [f.name, f]))
   const totals = { 风水: 0 }
   for (const attr of ATTRS) totals[attr] = 0
+  // 键固定成全部分类，界面才能稳定地显示「0/6」这样的配额
+  const byCategory = {}
+  for (const category of Object.keys(CATEGORY_CAPS)) byCategory[category] = 0
   for (const name of picked) {
     const f = byName.get(name)
+    byCategory[f.category] = (byCategory[f.category] || 0) + 1
     totals['风水'] += f['风水']
     for (const attr of ATTRS) totals[attr] += f[attr]
   }
@@ -116,6 +128,7 @@ function readPlan(raw, { furniture, ownedSet, need, thresholds }) {
     skip,
     totals,
     levels,
+    byCategory,
     buyCount: buy.length,
     placeCount: place.length,
     totalCount: picked.size,
@@ -130,7 +143,7 @@ export function solveOnce(opts) {
     mode = MODES.MIN_BUY,
     thresholds = DEFAULT_THRESHOLDS,
     excluded = [],
-    maxPlaced = MAX_PLACED,
+    caps = CATEGORY_CAPS,
     relaxFallback = true,
   } = opts
   const ownedSet = new Set(owned)
@@ -139,7 +152,7 @@ export function solveOnce(opts) {
   // 全 1 级不需要求解，什么都不用摆
   if (need.every((n) => n <= 1)) return readPlan({}, ctx)
 
-  const args = { furniture, ownedSet, need, mode, thresholds, excluded, maxPlaced }
+  const args = { furniture, ownedSet, need, mode, thresholds, excluded, caps }
   const strict = solverLib.Solve(buildModel({ ...args, relax: false }))
   if (strict && strict.feasible) return readPlan(strict, ctx)
 

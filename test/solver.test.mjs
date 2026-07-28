@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solve, solveOnce, combineNeeds, MODES, MAX_PLACED, MAX_ALT_COUNT } from '../src/solver.js'
+import { solve, solveOnce, combineNeeds, MODES, MAX_PLACED, MAX_ALT_COUNT, CATEGORY_CAPS } from '../src/solver.js'
 import { ATTRS } from '../src/levels.js'
 
 const seed = (n) => {
@@ -64,10 +64,10 @@ test('总件数不超过上限', () => {
   }
 })
 
-test('件数上限可以调低，调低后解会变差或无解', () => {
-  const p = plan(['面包树幼苗'], [], { maxPlaced: 5 })
+test('分类配额可以调低，调低后解会变差或无解', () => {
+  const p = plan(['面包树幼苗'], [], { caps: { 室外装饰: 3, 室外设施: 2 } })
   assert.equal(p.feasible, false)
-  assert.ok(p.totalCount <= 5)
+  assert.deepEqual(p.byCategory, { 室外装饰: 3, 室外设施: 2 })
 })
 
 test('达成的等级不低于需求', () => {
@@ -334,5 +334,47 @@ test('备选列表里不会混进未达标的方案', () => {
     for (const [i, p] of plans.entries()) {
       assert.equal(p.feasible, true, `${name} 的第 ${i + 1} 套是假方案`)
     }
+  }
+})
+
+test('MAX_PLACED 是两条分类上限之和', () => {
+  assert.equal(MAX_PLACED, 15)
+  assert.equal(MAX_PLACED, Object.values(CATEGORY_CAPS).reduce((a, b) => a + b, 0))
+})
+
+test('每个分类的件数都不超过它的配额', () => {
+  for (const s of SEEDS) {
+    const p = plan([s.name])
+    for (const [category, cap] of Object.entries(CATEGORY_CAPS)) {
+      assert.ok(p.byCategory[category] <= cap, `${s.name} 的${category}摆了 ${p.byCategory[category]} 件，配额 ${cap}`)
+    }
+  }
+})
+
+test('byCategory 的键固定，没摆的分类是 0', () => {
+  const p = plan(['柳树苗'])
+  assert.deepEqual(p.byCategory, { 室外装饰: 1, 室外设施: 0 })
+})
+
+test('byCategory 合计等于总件数', () => {
+  const p = plan(['面包树幼苗'], ['惊鹿'])
+  assert.equal(Object.values(p.byCategory).reduce((a, b) => a + b, 0), p.totalCount)
+})
+
+test('面包树的 9 件是 6 装饰 + 3 设施', () => {
+  assert.deepEqual(plan(['面包树幼苗']).byCategory, { 室外装饰: 6, 室外设施: 3 })
+})
+
+test('凑不出来时两个分类都顶满配额', () => {
+  const p = plan(['面包树幼苗', '太极草幼苗'])
+  assert.equal(p.feasible, false)
+  assert.deepEqual(p.byCategory, { 室外装饰: 9, 室外设施: 6 })
+  assert.equal(p.levels['华丽'].gap, 10)
+  assert.equal(p.levels['简约'].gap, 20)
+})
+
+test('maxItems 会把两个分类各自顶满', () => {
+  for (const name of ['面包树幼苗', '太极草幼苗', '珍珠蚌', '高级灵蕴树苗', '柳树苗']) {
+    assert.deepEqual(plan([name], [], { mode: MODES.MAX_ITEMS }).byCategory, { 室外装饰: 9, 室外设施: 6 }, name)
   }
 })
