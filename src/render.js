@@ -1,5 +1,5 @@
 import { ATTRS } from './levels.js'
-import { MAX_PLACED } from './solver.js'
+import { CATEGORY_CAPS, MAX_PLACED } from './solver.js'
 
 export function esc(s) {
   return String(s)
@@ -59,16 +59,32 @@ export function renderSeedChips(seeds, selected) {
     .join('')
 }
 
+// 分类顺序跟 CATEGORY_CAPS 的键走；数据里万一冒出没配额的分类，兜到「其他」组
+function groupByCategory(items, byName) {
+  const groups = new Map(Object.keys(CATEGORY_CAPS).map((c) => [c, []]))
+  for (const x of items) {
+    const category = byName.get(x.name)?.category || '其他'
+    if (!groups.has(category)) groups.set(category, [])
+    groups.get(category).push(x)
+  }
+  return [...groups].filter(([, list]) => list.length > 0)
+}
+
 function listBlock(title, items, extraClass, byName) {
   if (items.length === 0) return ''
-  const body = items
-    .map((x) => {
-      const f = byName.get(x.name)
-      const badge = f ? `<span class="lv lv${f.level}">${f.level}</span> ` : ''
-      return `<span class="pill ${extraClass}">${badge}${esc(x.name)}</span>`
+  const groups = groupByCategory(items, byName)
+    .map(([category, list]) => {
+      const body = list
+        .map((x) => {
+          const f = byName.get(x.name)
+          const badge = f ? `<span class="lv lv${f.level}">${f.level}</span> ` : ''
+          return `<span class="pill ${extraClass}">${badge}${esc(x.name)}</span>`
+        })
+        .join('')
+      return `<h5 class="cat">${esc(category)} ${list.length} 件</h5><div class="pills">${body}</div>`
     })
     .join('')
-  return `<div class="block"><h4>${esc(title)}</h4><div class="pills">${body}</div></div>`
+  return `<div class="block"><h4>${esc(title)}</h4>${groups}</div>`
 }
 
 function shortfallBlock(plan) {
@@ -93,10 +109,13 @@ function levelTable(plan) {
 <td>${info.level} 级</td><td>需 ${info.need} 级</td>
 <td>${ok ? '达标' : `差 ${info.gap}`}</td></tr>`
   }).join('')
+  const quota = Object.entries(CATEGORY_CAPS)
+    .map(([category, cap]) => `${esc(category)} <b>${plan.byCategory[category] || 0}/${cap}</b>`)
+    .join(' · ')
   return `<div class="block"><h4>属性达成</h4>
 <table class="levels"><thead><tr><th>属性</th><th>合计</th><th>当前</th><th>需求</th><th></th></tr></thead>
 <tbody>${rows}</tbody></table>
-<p class="fengshui">风水合计 <b>${plan.totals['风水']}</b> · 摆放 <b>${plan.totalCount}/${MAX_PLACED}</b> 件</p></div>`
+<p class="fengshui">风水合计 <b>${plan.totals['风水']}</b> · ${quota}</p></div>`
 }
 
 export function renderResult(result, furniture) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FURNITURE, SEEDS } from '../src/data.js'
-import { solveOnce, combineNeeds, MAX_PLACED } from '../src/solver.js'
+import { solveOnce, combineNeeds, CATEGORY_CAPS } from '../src/solver.js'
 import { esc, renderFurnitureList, renderSeedChips, renderResult } from '../src/render.js'
 
 const seed = (n) => SEEDS.find((s) => s.name === n)
@@ -114,10 +114,15 @@ test('结果渲染补货清单、摆放清单与六维表', () => {
   }
 })
 
-test('显示摆放件数与上限', () => {
+test('合计行显示两个分类各自的配额占用', () => {
   const plan = planFor('面包树幼苗')
   const html = renderResult(done([plan]), FURNITURE)
-  assert.ok(html.includes(`${plan.totalCount}/${MAX_PLACED}`))
+  for (const [category, cap] of Object.entries(CATEGORY_CAPS)) {
+    assert.ok(
+      html.includes(`${category} <b>${plan.byCategory[category]}/${cap}</b>`),
+      `缺${category}的配额，应该是 ${plan.byCategory[category]}/${cap}`
+    )
+  }
 })
 
 test('不用补时给出正面反馈', () => {
@@ -129,7 +134,6 @@ test('凑不出来时列出每项缺口', () => {
   assert.equal(plan.feasible, false)
   const html = renderResult(done([plan]), FURNITURE)
   assert.ok(html.includes('没法用一套布局同时满足'))
-  assert.ok(html.includes(`上限 ${MAX_PLACED} 件`))
   for (const a of ['华丽', '简约', '精致', '粗狂', '人气', '禅意']) {
     if (plan.levels[a].gap > 0) assert.ok(html.includes(`还差 <b>${plan.levels[a].gap}</b>`), `${a} 的缺口没显示`)
   }
@@ -168,4 +172,30 @@ test('不摆的已有家具会被列出来', () => {
   const plan = planFor('柳树苗', ['惊鹿', '木马装饰', '泥塑盆栽'])
   const html = renderResult(done([plan]), FURNITURE)
   if (plan.skip.length > 0) assert.ok(html.includes('不用摆'))
+})
+
+test('补货清单按分类分组，组标题带件数', () => {
+  const plan = planFor('面包树幼苗')
+  const html = renderResult(done([plan]), FURNITURE)
+  assert.ok(html.includes(`室外装饰 ${plan.byCategory['室外装饰']} 件`))
+  assert.ok(html.includes(`室外设施 ${plan.byCategory['室外设施']} 件`))
+})
+
+test('空的分类组不渲染', () => {
+  const plan = planFor('柳树苗') // 只补 1 件室外装饰
+  assert.equal(plan.byCategory['室外设施'], 0)
+  const html = renderResult(done([plan]), FURNITURE)
+  assert.ok(!html.includes('室外设施 0 件'), '设施一件都没有就不该出现这个组')
+})
+
+test('分组顺序跟 CATEGORY_CAPS 的键顺序走', () => {
+  const html = renderResult(done([planFor('面包树幼苗')]), FURNITURE)
+  assert.ok(html.indexOf('室外装饰 6 件') < html.indexOf('室外设施 3 件'))
+})
+
+test('已有家具的摆放清单也分组', () => {
+  const plan = planFor('面包树幼苗', ['惊鹿', '枯山水', '苔藓石'])
+  const html = renderResult(done([plan]), FURNITURE)
+  assert.ok(html.includes('最终摆放'))
+  assert.ok(html.includes('室外装饰 3 件'), '已有的三件都是室外装饰')
 })

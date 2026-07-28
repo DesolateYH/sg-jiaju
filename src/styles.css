@@ -70,6 +70,8 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 .pill { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); }
 .pill.buy { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-size: 15px; }
 .pill.skip { color: var(--muted); text-decoration: line-through; }
+h5.cat { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+.block > h5.cat:first-of-type { margin-top: 4px; }
 .block.infeasible { border: 1px solid var(--neg); border-radius: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--neg) 8%, transparent); }
 .block.infeasible h4 { color: var(--neg); }
 ul.gaps { margin: 6px 0; padding-left: 20px; }
